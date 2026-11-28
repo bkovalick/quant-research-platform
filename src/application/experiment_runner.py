@@ -164,7 +164,9 @@ def _run_strategy(strategy_cfg: dict, market_store_config: MarketStoreConfig, re
     signals_factory = build_signals_factory(strategy_cfg, market_state)
     portfolio = Portfolio(
         financing_rate=market_store_config.risk_free_rate + rebalance_problem.financing_spread,
-        periods_per_year=market_state_config.annual_trading_days
+        periods_per_year=market_state_config.annual_trading_days,
+        transaction_cost=market_store_config.transaction_cost,
+        cash_index=rebalance_problem.cash_index,
     )
     
     run = BacktestingEngine(

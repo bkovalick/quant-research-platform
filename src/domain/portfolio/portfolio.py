@@ -7,16 +7,27 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 class Portfolio:
-    """Portfolio class that houses weights, returns, and turnover calculations."""
-    def __init__(self, financing_rate: float = 0.0, periods_per_year: int = 252):
+    """Portfolio class that houses weights, returns, and turnover calculations.
+
+    transaction_cost is the cost per dollar traded on one side (0.003 = 30 bps), the same
+    convention the optimizer's penalty uses. Trading into or out of cash is free.
+    """
+    def __init__(self,
+                 financing_rate: float = 0.0,
+                 periods_per_year: int = 252,
+                 transaction_cost: float = 0.0,
+                 cash_index: Optional[int] = None):
         self.dates = None
         self.tickers = None
         self.weights = None
         self.returns = None
         self.turnover = None
         self.financing = None
+        self.trading_costs = None
         self.financing_rate = financing_rate
         self.periods_per_year = periods_per_year
+        self.transaction_cost = transaction_cost
+        self.cash_index = cash_index
 
     def initialize(self, dates: pd.DatetimeIndex, tickers: np.ndarray, initial_weights: np.ndarray):
         """Initialize portfolio with rebalance problem and price data."""
@@ -30,7 +41,8 @@ class Portfolio:
         self.returns = np.zeros(len(dates), dtype=float)
         self.turnover = np.zeros(len(dates), dtype=float)
         self.financing = np.zeros(len(dates), dtype=float)
-    
+        self.trading_costs = np.zeros(len(dates), dtype=float)
+
     @property
     def returns_series(self) -> Optional[pd.Series]:
         """Portfolio returns indexed by date, or None if the portfolio is not initialized."""
@@ -46,6 +58,13 @@ class Portfolio:
         return pd.Series(self.turnover, index=self.dates, dtype=float)
 
     @property
+    def trading_costs_series(self) -> Optional[pd.Series]:
+        """Trading cost charged each period as a fraction of NAV, or None if not initialized."""
+        if self.trading_costs is None:
+            return None
+        return pd.Series(self.trading_costs, index=self.dates, dtype=float)
+
+    @property
     def weights_frame(self) -> Optional[pd.DataFrame]:
         """Portfolio weights as a (dates x tickers) frame, or None if the portfolio is not initialized."""
         if self.weights is None:
@@ -57,10 +76,24 @@ class Portfolio:
         return pd.Series(self.weights[cursor], index=self.tickers, dtype=float)
 
     def apply(self, target_weights: np.ndarray, prev_weights: np.ndarray, cursor: int) -> None:
-        """ Updates weights and turnover """
-        turnover = np.sum(np.abs(target_weights - prev_weights)) / 2
+        """Updates weights and turnover, and charges trading costs against this period's return."""
+        trades = np.asarray(target_weights, dtype=float) - np.asarray(prev_weights, dtype=float)
+        turnover = np.sum(np.abs(trades)) / 2
         self.weights[cursor] = target_weights
         self.turnover[cursor] = turnover
+
+        cost = self.transaction_cost * self._traded_notional(trades)
+        if cost > 0.0:
+            # The trade happens at this bar's close, after drift() booked the bar's return,
+            # so the cost comes out of the same period: (1 + r_net) = (1 + r_gross) * (1 - cost).
+            self.returns[cursor] = (1.0 + self.returns[cursor]) * (1.0 - cost) - 1.0
+            self.trading_costs[cursor] += cost
+
+    def _traded_notional(self, trades: np.ndarray) -> float:
+        """Dollars traded per dollar of NAV, both sides, excluding the cash leg."""
+        if self.cash_index is not None:
+            trades = np.delete(trades, self.cash_index)
+        return float(np.sum(np.abs(trades)))
 
     def drift(self, prev_weights: np.ndarray, asset_returns: np.ndarray, cursor: int) -> np.ndarray:
         """ Updates weights, returns, and financing."""
