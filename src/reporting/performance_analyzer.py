@@ -48,6 +48,9 @@ class PerformanceAnalyzer:
         portfolio_weights = self._portfolio.weights_frame
         portfolio_returns = self._portfolio.returns_series
         portfolio_turnover = self._portfolio.turnover_series
+        trading_costs = getattr(self._portfolio, "trading_costs_series", None)
+        if trading_costs is None:
+            trading_costs = pd.Series(0.0, index=portfolio_returns.index)
         benchmark_returns = self.benchmark_returns
         wealth_factors = (1 + portfolio_returns).cumprod()
         cumulative_returns = wealth_factors - 1
@@ -98,6 +101,7 @@ class PerformanceAnalyzer:
             "max_drawdown_duration": max_drawdown_duration,
             "avg_drawdown": avg_drawdown,   
             "turnover": portfolio_turnover.mean() * self._annual_trading_days,
+            "trading_cost": trading_costs.mean() * self._annual_trading_days,
             "excess_return": self._calculate_excess_return(portfolio_returns, self._annual_trading_days, benchmark_returns),
             "calmar_ratio": annualized_return / max_drawdown if max_drawdown != 0 else 0.0,
             "tracking_error": tracking_error,
@@ -264,6 +268,7 @@ class PerformanceAnalyzer:
             "avg_drawdown": performance_metrics["avg_drawdown"],
             "max_drawdown_duration": performance_metrics["max_drawdown_duration"],
             "turnover": performance_metrics["turnover"],
+            "trading_cost": performance_metrics["trading_cost"],
             "excess_return": performance_metrics["excess_return"],
             "calmar_ratio": performance_metrics["calmar_ratio"],
             "tracking_error": performance_metrics["tracking_error"],
