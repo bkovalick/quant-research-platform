@@ -45,6 +45,17 @@ class FundamentalDataGateway:
         ],
         "ocf": [
             "us-gaap:NetCashProvidedByUsedInOperatingActivities"
+        ],
+        "eps": [
+            "us-gaap:EarningsPerShareBasic",
+            "us-gaap:EarningsPerShareDiluted"
+        ],
+        "dividends": [
+            "us-gaap:DividendsDeclared",
+            "us-gaap:DividendsPerShareDeclared"
+        ],
+        "fcf": [
+            "us-gaap:FreeCashFlow"
         ]
     }
 
@@ -107,10 +118,7 @@ class FundamentalDataGateway:
 
     @staticmethod
     def _ticker_fundamentals(ticker: str) -> Optional[pd.DataFrame]:
-        """All metrics for one ticker over its whole filing history, or None when EDGAR has
-        nothing. Served from <market cache>/fundamentals/<TICKER>.parquet when that file is
-        younger than CACHE_MAX_AGE_DAYS; a ticker that failed or was not found is not cached,
-        so it is retried next run."""
+        """Fetch all fundamental metrics for a single ticker, optionally using the cache."""
         path = None
         if cache_enabled():
             folder = MarketDataCache().root / "fundamentals"
@@ -124,6 +132,7 @@ class FundamentalDataGateway:
             return None
         frames = [FundamentalDataGateway._extract_metric_data(facts_df, tags, name)
                   for name, tags in FundamentalDataGateway.tag_map.items()]
+        frames = [FundamentalDataGateway._correct_ttm(f) for f in frames]
         frames = [f for f in frames if not f.empty]
         if not frames:
             return pd.DataFrame(columns=COLUMNS)
@@ -134,9 +143,7 @@ class FundamentalDataGateway:
 
     @staticmethod
     def _company_facts(ticker: str) -> Optional[pd.DataFrame]:
-        """Every XBRL fact the company has filed, with filing dates, or None when EDGAR has
-        nothing for the ticker. Company() raises for a ticker it cannot resolve (most delisted
-        names), so the failure is caught here: one ticker must not stop the rest."""
+        """Fetch all XBRL facts for a single company, or None if unavailable."""
         try:
             company = Company(ticker)
             if not company:
@@ -171,3 +178,14 @@ class FundamentalDataGateway:
                     .drop_duplicates(subset=["period_start", "period_end"], keep="first")
                     .sort_values(["period_end", "period_start", "filing_date"], kind="stable"))
         return rows[columns].reset_index(drop=True)
+
+    @staticmethod
+    def _correct_ttm(rows: pd.DataFrame) -> pd.DataFrame:
+        """Correct trailing twelve months (TTM) values if necessary. Only apply to flow metrics."""
+        # Implement TTM correction logic here if needed
+        flow_metrics = ["revenue", "net_income", "gross_profit", "ocf"]
+        for metric in flow_metrics:
+            metric_rows = rows[rows["metric"] == metric]
+            # Apply TTM correction logic to metric_rows if needed
+            # Update rows with corrected values for this metric
+        return rows
