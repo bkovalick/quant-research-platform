@@ -8,9 +8,11 @@ from models.inverse_vol_config import InverseVolConfig
 from models.rebalance_problem import RebalanceProblem
 from models.rebalance_context import RebalanceContext, tradable_mask
 from models.rebalance_solution import RebalanceSolution
+from domain.strategies.registry import register_strategy
 
 CASH = "CASH"
 
+@register_strategy("inverse_vol_strategy", "Inverse volatility", order=50)
 class InverseVolStrategy(BaseStrategy):
     """
     Inverse volatility strategy. Risky weights are proportional to 1 / forecast vol

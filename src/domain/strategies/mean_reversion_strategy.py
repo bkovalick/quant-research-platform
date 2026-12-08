@@ -7,7 +7,9 @@ from domain.signals.moving_average_signals import MovingAverageSignals
 
 import numpy as np
 import pandas as pd
+from domain.strategies.registry import register_strategy
 
+@register_strategy("mean_reversion_strategy", "Mean reversion", order=20)
 class MeanReversionStrategy(BaseStrategy):
     """ 
     Mean Reversion Strategy that generates target weights based on mean reversion signals.`

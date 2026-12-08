@@ -69,12 +69,28 @@ class FundamentalDataGateway:
         return FundamentalDataGateway._determine_source(data_source, list(tickers), start_date, end_date)
 
     @staticmethod
-    def get_fund_data_edgar(tickers: List[str],
+    def _determine_source(data_source: dict,
+                          tickers: List[str],
+                          start_date: pd.Timestamp,
+                          end_date: pd.Timestamp) -> pd.DataFrame:
+        "Determine the appropriate data source and fetch the data accordingly."
+        for source, content in data_source.items():
+            if source == "edgar":
+                return FundamentalDataGateway._get_fund_data_edgar(tickers, start_date, end_date)
+            elif source == "csv":
+                return FundamentalDataGateway._get_fund_data_csv(content)
+            else:
+                raise ValueError(f"Unknown source type: {data_source}")
+        raise ValueError("No fundamental data source configured")    
+
+    @staticmethod
+    def _get_fund_data_edgar(tickers: List[str],
                             start_date: Optional[pd.Timestamp] = None,
                             end_date: Optional[pd.Timestamp] = None) -> pd.DataFrame:
-        """Long-format fundamentals from SEC EDGAR: one row per ticker, metric, reporting period
-        and first filing. start_date / end_date bound the filing date (when the value became
-        public), not the fiscal period it describes."""
+        """
+        Long-format fundamentals from SEC EDGAR: one row per ticker, metric, reporting period
+        and first filing. start_date / end_date bound the filing date (when the value became public), not the fiscal period it describes.
+        """
         logger.info("Fetching fundamental data from EDGAR for %s tickers (%s to %s)", len(tickers), start_date, end_date)
         start = pd.Timestamp(start_date) if start_date is not None else None
         end = pd.Timestamp(end_date) if end_date is not None else None
@@ -97,24 +113,9 @@ class FundamentalDataGateway:
         return pd.concat(frames, ignore_index=True)[COLUMNS]
 
     @staticmethod
-    def get_fund_data_csv(file_path: str) -> pd.DataFrame:
+    def _get_fund_data_csv(file_path: str) -> pd.DataFrame:
         logger.info("Fetching fundamental data from CSV file: %s", file_path)
         return pd.read_csv(file_path, index_col=0, parse_dates=True)
-
-    @staticmethod
-    def _determine_source(data_source: dict,
-                          tickers: List[str],
-                          start_date: pd.Timestamp,
-                          end_date: pd.Timestamp) -> pd.DataFrame:
-        "Determine the appropriate data source and fetch the data accordingly."
-        for source, content in data_source.items():
-            if source == "edgar":
-                return FundamentalDataGateway.get_fund_data_edgar(tickers, start_date, end_date)
-            elif source == "csv":
-                return FundamentalDataGateway.get_fund_data_csv(content)
-            else:
-                raise ValueError(f"Unknown source type: {data_source}")
-        raise ValueError("No fundamental data source configured")
 
     @staticmethod
     def _ticker_fundamentals(ticker: str) -> Optional[pd.DataFrame]:
@@ -173,6 +174,7 @@ class FundamentalDataGateway:
 
         rows["metric"] = name
         rows["value"] = rows["numeric_value"]
+        rows["days"] = (rows["period_end"] - rows["period_start"]).days
         rows["_tag_rank"] = rows["concept"].map({tag: i for i, tag in enumerate(tags)})
         rows = (rows.sort_values(["filing_date", "_tag_rank"], kind="stable")
                     .drop_duplicates(subset=["period_start", "period_end"], keep="first")
@@ -182,10 +184,14 @@ class FundamentalDataGateway:
     @staticmethod
     def _correct_ttm(rows: pd.DataFrame) -> pd.DataFrame:
         """Correct trailing twelve months (TTM) values if necessary. Only apply to flow metrics."""
-        # Implement TTM correction logic here if needed
         flow_metrics = ["revenue", "net_income", "gross_profit", "ocf"]
         for metric in flow_metrics:
             metric_rows = rows[rows["metric"] == metric]
-            # Apply TTM correction logic to metric_rows if needed
-            # Update rows with corrected values for this metric
+            if metric_rows.empty:
+                continue
+
+            sorted_by_filing_date = metric_rows.sort_values(by=["filing_date"])
+            for filing_date in sorted_by_filing_date:
+                pass
+                
         return rows

@@ -10,6 +10,7 @@ from domain.machine_learning.feature_builder import FeatureBuilder
 from models.signals_config import SignalsConfig
 from models.machine_learning_config import MachineLearningConfig
 from simulation.market_state import MarketState
+from domain.signals.registry import register_signal
 
 logger = logging.getLogger(__name__)
 
@@ -133,6 +134,8 @@ class MLPredictorSignalsState:
         all_tickers = self.feature_builder.prices.columns
         return self.cached_scores.reindex(all_tickers)
 
+@register_signal("ml_cross_sectional", "Machine Learning",
+                 config_keys=("ml_signals_config", "black_litterman"), order=60)
 class MLPredictorSignal(RiskReturnSignals):
     def __init__(self, 
                  market_state: MarketState, 
@@ -143,6 +146,13 @@ class MLPredictorSignal(RiskReturnSignals):
 
         self._ml_config = ml_config
         self._predictor_state = predictor_state
+
+    @classmethod
+    def build(cls, ctx):
+        """Built only when the strategy has an ml_signals_config block."""
+        if ctx.ml_state is None:
+            return None
+        return cls(ctx.market_state, ctx.signals_config, ctx.signals_config.ml_signals_config, ctx.ml_state)
 
     @property
     def _warmup(self) -> int:

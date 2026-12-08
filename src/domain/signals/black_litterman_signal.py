@@ -6,7 +6,9 @@ from domain.signals.risk_return_signals import RiskReturnSignals
 from domain.signals.machine_learning_signals import MLPredictorSignalsState
 from models.signals_config import SignalsConfig
 from simulation.market_state import MarketState
+from domain.signals.registry import register_signal
 
+@register_signal("black_litterman", "Black Litterman", config_keys=("black_litterman",), order=70)
 class BlackLittermanSignal(RiskReturnSignals):
     def __init__(self, 
                  market_state: MarketState, 
@@ -24,6 +26,11 @@ class BlackLittermanSignal(RiskReturnSignals):
             raise ValueError(f"black_litterman.view_uncertainty must be > 0, got {self.view_uncertainty!r}")
         self.delta = bl.get("delta", 2.5)
         self.view_direction = bl.get("view_direction", "momentum")
+
+    @classmethod
+    def build(cls, ctx):
+        """Shares the ML predictor state (None without an ml_signals_config) for its views."""
+        return cls(ctx.market_state, ctx.signals_config, ctx.ml_state)
 
     def mean_returns(self) -> np.ndarray:
         """ Returns the Black-Litterman posterior mean return vector. """

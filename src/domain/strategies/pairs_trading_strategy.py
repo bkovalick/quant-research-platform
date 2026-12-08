@@ -6,7 +6,9 @@ from domain.optimizers.target_weight_optimizer import TargetWeightOptimizer
 from models.rebalance_problem import RebalanceProblem
 from models.rebalance_context import RebalanceContext, tradable_mask
 from models.rebalance_solution import RebalanceSolution
+from domain.strategies.registry import register_strategy
 
+@register_strategy("pairs_trading_strategy", "Pairs trading", order=30)
 class PairsTradingStrategy(BaseStrategy):
     """
     Market-neutral pairs strategy. The strategy owns a position book
