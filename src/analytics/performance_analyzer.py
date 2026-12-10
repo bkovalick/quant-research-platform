@@ -21,12 +21,18 @@ class PerformanceAnalyzer:
                         benchmark_returns: pd.Series, 
                         risk_free_rate: float,
                         annual_trading_days: int,
-                        warmup_periods: int = 0) -> dict:
-        """Compute summary performance metrics for the portfolio."""
+                        warmup_periods: int = 0,
+                        trading_costs: Optional[pd.Series] = None) -> dict:
+        """Compute summary performance metrics for the portfolio.
+
+        warmup_periods rows are dropped from every input first, so all metrics cover the
+        same period. trading_costs defaults to zero when not given.
+        """
         prepared = self._prepare_inputs(
             returns=returns,
             turnover=turnover,
             benchmark_returns=benchmark_returns,
+            trading_costs=trading_costs,
             warmup_periods=warmup_periods,
         )
 
@@ -45,26 +51,28 @@ class PerformanceAnalyzer:
                 market_state_config: MarketStateConfig,
                 benchmark_returns: Optional[pd.Series]) -> BacktestResult:
         """Compute performance metrics for the portfolio and return a BacktestResult."""
-        prepared = self._prepare_inputs(
+        # The summary skips the engine's warm-up (no signals or rebalances before lookback_window);
+        # the series keep the whole run so the charts still show it.
+        summary = self.compute_summary(
             returns=portfolio.returns_series,
             turnover=portfolio.turnover_series,
             benchmark_returns=benchmark_returns,
-            warmup_periods=0,
-        )
-
-        summary = self._calculate_summary_performance(
-            portfolio_returns=prepared.portfolio_returns,
-            portfolio_turnover=prepared.portfolio_turnover,
-            benchmark_returns=prepared.benchmark_returns,
             risk_free_rate=market_store_config.risk_free_rate,
             annual_trading_days=market_state_config.annual_trading_days,
-            trading_costs=prepared.trading_costs,
+            warmup_periods=market_state_config.lookback_window,
+            trading_costs=portfolio.trading_costs_series,
+        )
+        full_run = self._prepare_inputs(
+            returns=portfolio.returns_series,
+            turnover=portfolio.turnover_series,
+            benchmark_returns=benchmark_returns,
+            trading_costs=portfolio.trading_costs_series,
         )
         performance_series = self._calculate_performance_series(
-            portfolio_weights=portfolio.weights,
-            portfolio_returns=prepared.portfolio_returns,
-            portfolio_turnover=prepared.portfolio_turnover,
-            benchmark_returns=prepared.benchmark_returns,
+            portfolio_weights=portfolio.weights_frame,
+            portfolio_returns=full_run.portfolio_returns,
+            portfolio_turnover=full_run.portfolio_turnover,
+            benchmark_returns=full_run.benchmark_returns,
             risk_free_rate=market_store_config.risk_free_rate,
             annual_trading_days=market_state_config.annual_trading_days
         )
@@ -77,6 +85,7 @@ class PerformanceAnalyzer:
                         returns: pd.Series,
                         turnover: pd.Series,
                         benchmark_returns: Optional[pd.Series],
+                        trading_costs: Optional[pd.Series] = None,
                         warmup_periods: int = 0) -> PreparedPerformanceInputs:
         """Align and trim inputs so summary and series computations share consistent data."""
         if warmup_periods < 0:
@@ -89,13 +98,17 @@ class PerformanceAnalyzer:
 
         trimmed_turnover = turnover.reindex(trimmed_returns.index).fillna(0.0)
         trimmed_benchmark = aligned_benchmark.reindex(trimmed_returns.index).fillna(0.0)
-        trading_costs = pd.Series(0.0, index=trimmed_returns.index)
+        trimmed_costs = (
+            pd.Series(0.0, index=trimmed_returns.index)
+            if trading_costs is None
+            else trading_costs.reindex(trimmed_returns.index).fillna(0.0)
+        )
 
         return PreparedPerformanceInputs(
             portfolio_returns=trimmed_returns,
             portfolio_turnover=trimmed_turnover,
             benchmark_returns=trimmed_benchmark,
-            trading_costs=trading_costs,
+            trading_costs=trimmed_costs,
         )
 
     def _calculate_performance_series(self,
@@ -130,11 +143,11 @@ class PerformanceAnalyzer:
             "portfolio_turnover": portfolio_turnover,
             "cumulative_returns": cumulative_returns,
             "rolling_returns": self._calculate_rolling_returns(portfolio_returns, annual_trading_days),
-            "rolling_volatility": self._calculate_rolling_volatility(portfolio_returns, annual_trading_days),
-            "rolling_sharpe_ratio": self._calculate_rolling_sharpe_ratio(portfolio_returns, risk_free_rate, annual_trading_days),
-            "rolling_alpha": self._calculate_rolling_alpha(portfolio_returns, benchmark_returns, risk_free_rate, annual_trading_days),
+            "rolling_volatility": self._calculate_rolling_volatility(portfolio_returns, annual_trading_days, annual_trading_days),
+            "rolling_sharpe_ratio": self._calculate_rolling_sharpe_ratio(portfolio_returns, risk_free_rate, annual_trading_days, annual_trading_days),
+            "rolling_alpha": self._calculate_rolling_alpha(portfolio_returns, benchmark_returns, risk_free_rate, annual_trading_days, annual_trading_days),
             "rolling_drawdown": rolling_dd,
-            "rolling_turnover": self._calculate_rolling_turnover(portfolio_turnover, annual_trading_days),
+            "rolling_turnover": self._calculate_rolling_turnover(portfolio_turnover, annual_trading_days, annual_trading_days),
             "monthly_returns": compound_by_period(portfolio_returns, "ME"),
             "yearly_returns": compound_by_period(portfolio_returns, "YE"),
             "benchmark_monthly_returns": compound_by_period(benchmark_returns, "ME"),
@@ -166,10 +179,10 @@ class PerformanceAnalyzer:
             (arithmetic_annualized_return - risk_free_rate) / annualized_volatility
             if annualized_volatility != 0 else 0.0
         )
-        drawdown_returns = cumulative_returns.iloc[annual_trading_days:] if annual_trading_days > 0 else cumulative_returns
-        max_drawdown = abs(self._calculate_max_drawdown(drawdown_returns))
-        max_drawdown_duration = self._calculate_max_drawdown_days(drawdown_returns)
-        avg_drawdown = abs(self._calculate_avg_drawdown(drawdown_returns))
+        # No row skip here: compute_summary already dropped the warm-up from every input.
+        max_drawdown = abs(self._calculate_max_drawdown(cumulative_returns))
+        max_drawdown_duration = self._calculate_max_drawdown_days(cumulative_returns)
+        avg_drawdown = abs(self._calculate_avg_drawdown(cumulative_returns))
         tracking_error = self._calculate_tracking_error(portfolio_returns, benchmark_returns, annual_trading_days)
         information_ratio = self._calculate_information_ratio(annualized_return, portfolio_returns, benchmark_returns, annual_trading_days)
         summary = {
@@ -265,29 +278,32 @@ class PerformanceAnalyzer:
         return rolling_return
 
     def _calculate_rolling_volatility(self, 
-                                      returns: pd.Series, 
-                                      window: int) -> pd.Series:
+                                      returns: pd.Series,
+                                      window: int,
+                                      annual_trading_days: int) -> pd.Series:
         """Calculate annualised rolling volatility over a specified window."""
-        return returns.rolling(window=window).std() * np.sqrt(window)
+        return returns.rolling(window=window).std() * np.sqrt(annual_trading_days)
 
-    def _calculate_rolling_sharpe_ratio(self, 
-                                        returns: pd.Series, 
-                                        risk_free_rate: float, 
-                                        window: int) -> pd.Series:
-        """Calculate rolling Sharpe ratio over a specified window, annualised by window."""
-        rf_per_period = risk_free_rate / window
+    def _calculate_rolling_sharpe_ratio(self,
+                                        returns: pd.Series,
+                                        risk_free_rate: float,
+                                        window: int,
+                                        annual_trading_days: int) -> pd.Series:
+        """Calculate rolling Sharpe ratio over a specified window, annualised by annual_trading_days."""
+        rf_per_period = risk_free_rate / annual_trading_days
         rolling_mean = returns.rolling(window=window).mean()
         rolling_std = returns.rolling(window=window).std()
-        sharpe = ((rolling_mean - rf_per_period) / rolling_std) * np.sqrt(window)
+        sharpe = ((rolling_mean - rf_per_period) / rolling_std) * np.sqrt(annual_trading_days)
         return sharpe.replace([np.inf, -np.inf], np.nan)
 
     def _calculate_rolling_alpha(self,
                                  portfolio_returns: pd.Series,
                                  benchmark_returns: pd.Series,
                                  risk_free_rate: float,
-                                 window: int) -> pd.Series:
+                                 window: int,
+                                 annual_trading_days: int) -> pd.Series:
         """Calculate annualized rolling Jensen's alpha from portfolio and benchmark returns."""
-        rf_per_period = risk_free_rate / window
+        rf_per_period = risk_free_rate / annual_trading_days
         portfolio_excess = portfolio_returns - rf_per_period
         benchmark_excess = benchmark_returns - rf_per_period
         rolling_covariance = portfolio_excess.rolling(window=window).cov(benchmark_excess)
@@ -296,14 +312,15 @@ class PerformanceAnalyzer:
         rolling_alpha = (
             portfolio_excess.rolling(window=window).mean()
             - rolling_beta * benchmark_excess.rolling(window=window).mean()
-        ) * window
+        ) * annual_trading_days
         return rolling_alpha.replace([np.inf, -np.inf], np.nan)
 
-    def _calculate_rolling_turnover(self, 
-                                    turnover: pd.Series, 
-                                    window: int) -> pd.Series:
+    def _calculate_rolling_turnover(self,
+                                    turnover: pd.Series,
+                                    window: int,
+                                    annual_trading_days: int) -> pd.Series:
         """Calculate rolling annualised turnover over a specified window."""
-        return turnover.rolling(window=window).mean() * window
+        return turnover.rolling(window=window).mean() * annual_trading_days
 
     def _calculate_tracking_error(self, 
                                   portfolio_returns: pd.Series, 

@@ -20,9 +20,10 @@ from application.result_export import experiment_ui_payload, save_experiment_fil
 from application.excel_report import ExcelGenerator
 from analytics.performance_analyzer import PerformanceAnalyzer
 from models.experiment import Experiment
-from models.backtest_result import BacktestResult
+from models.backtest_result import BacktestResult, _sanitize_dict
 from models.strategy_run import StrategyRun
-from application.api_schemas import ExperimentModel
+from application.api_schemas import ExperimentModel, ComputeSummaryRequest
+from models.market_config import MarketStoreConfig, MarketStateConfig
 from infrastructure.strategy_results_data_gateway import ExperimentMetaDataDataGateway, save_experiment
 from domain.machine_learning.feature_builder import ALL_FEATURES, FEATURE_GROUPS
 from services.catalog import build_catalog
@@ -217,20 +218,46 @@ def list_experiments() -> list[Experiment]:
         return gateway.list_of_experiments() or []
 
 @app.post("/compute_summary")
-def compute_summary(returns: pd.Series, turnover: pd.Series, benchmark_returns: pd.Series, config: dict = Body(...)):
+def compute_summary(request: ComputeSummaryRequest):
     """Compute summary performance metrics for the portfolio based on the provided returns, turnover, and benchmark returns."""
-    market_store_config = config.get("market_store_config", None)
-    market_state_config = config.get("market_state_config", None)
-    if market_store_config is None or market_state_config is None:
-        raise ValueError("Market Store and State Configurations must both be valid")
-    
+    lengths = {
+        "returns": len(request.returns),
+        "turnover": len(request.turnover),
+        "benchmark_returns": len(request.benchmark_returns),
+    }
+    if request.trading_costs is not None:
+        lengths["trading_costs"] = len(request.trading_costs)
+    mismatched = [name for name, length in lengths.items() if length != len(request.dates)]
+    if not request.dates or mismatched:
+        raise HTTPException(status_code=400, detail=f"Series must be non-empty and match dates in length: {mismatched}")
+
+    # The raw config dicts go through from_dict so derived values (annual_trading_days) and defaults match a real run.
+    market_store_config = MarketStoreConfig.from_dict(request.market_store_config)
+    try:
+        market_state_config = MarketStateConfig.from_dict(request.market_state_config)
+    except KeyError as exc:
+        raise HTTPException(status_code=400, detail=f"Unknown market frequency or lookback window: {exc}")
+
     risk_free_rate = market_store_config.risk_free_rate
     if risk_free_rate is None or risk_free_rate < 0:
-        raise ValueError("Risk Free Rate cannot be none and must be greater than or equal to 0")
+        raise HTTPException(status_code=400, detail="Risk Free Rate cannot be none and must be greater than or equal to 0")
 
-    annual_trading_days = market_state_config.annual_trading_days
-    if annual_trading_days is None or annual_trading_days < 0:
-        raise ValueError("Annual Trading Days cannot be none and must be greater than or equal to 0")
+    index = pd.to_datetime(request.dates)
+    def to_series(values: list) -> pd.Series:
+        return pd.Series(values, index=index, dtype=float)
 
     analyzer = PerformanceAnalyzer()
-    return analyzer.compute_summary(returns, turnover, benchmark_returns, risk_free_rate, annual_trading_days)
+    try:
+        summary = analyzer.compute_summary(
+            returns=to_series(request.returns),
+            turnover=to_series(request.turnover),
+            benchmark_returns=to_series(request.benchmark_returns),
+            risk_free_rate=risk_free_rate,
+            annual_trading_days=market_state_config.annual_trading_days,
+            warmup_periods=request.warmup_periods,
+            trading_costs=to_series(request.trading_costs) if request.trading_costs is not None else None,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    # NaN isn't valid JSON (short windows give NaN skew, kurtosis, ...); send it as null like the run results do.
+    return _sanitize_dict(summary)
