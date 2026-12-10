@@ -27,8 +27,8 @@ from models.signals_config import SignalsConfig
 from models.experiment import Experiment
 from models.backtest_result import BacktestResult
 from models.monitoring_stats import MonitoringStats
-from infrastructure.backtest_market_data_gateway import BacktestMarketDataGateway
-from infrastructure.live_market_data_gateway import LiveMarketDataGateway
+from infrastructure.yfinance_market_data_gateway import YFinanceMarketDataGateway
+from infrastructure.csv_market_data_gateway import CsvMarketDataGateway
 from infrastructure.market_data_gateway import MarketDataGateway
 from infrastructure.fundamental_data_gateway import FundamentalDataGateway
 from infrastructure.market_data_store import MarketDataStore
@@ -68,13 +68,16 @@ def get_market_store(market_store_config: MarketStoreConfig) -> MarketDataStore:
     return _MARKET_STORE_CACHE[cache_key]
 
 def build_market_data_gateway(market_store_config: MarketStoreConfig) -> MarketDataGateway:
-    """Build and return a MarketDataGateway instance based on the data source type."""
-    if market_store_config.data_source.get("type") == "yfinance":
-        return BacktestMarketDataGateway(market_store_config)
-    elif market_store_config.data_source.get("type") == "live":
-        return LiveMarketDataGateway(market_store_config)
-    else:
-        raise ValueError(f"Unknown market data gateway type: {market_store_config.data_source.get('type')}")
+    """Build the gateway for the configured price source: data_source is {source_name: content}."""
+    data_source = market_store_config.data_source or {}
+    if len(data_source) != 1:
+        raise ValueError(f"Configure exactly one market data source, got: {list(data_source)}")
+    (source, content), = data_source.items()
+    if source == "yfinance":
+        return YFinanceMarketDataGateway()
+    if source == "csv":
+        return CsvMarketDataGateway(content)
+    raise ValueError(f"Unknown market data source: {source}")
 
 def build_fundamental_data_gateway() -> FundamentalDataGateway:
     """Build and return a FundamentalDataGateway instance."""
@@ -321,7 +324,8 @@ class ExperimentRunner:
         instead of all hitting yfinance at the same time."""
         if "yfinance" not in (m_cfg.data_source or {}) or not cache_enabled():
             return
-        BacktestMarketDataGateway.get_price_data(m_cfg, tickers=list(m_cfg.tickers))
+        tickers = list(dict.fromkeys([*m_cfg.tickers, m_cfg.benchmark]))
+        YFinanceMarketDataGateway().get_price_data(tickers, m_cfg.start_date, m_cfg.end_date)
 
     def _get_market_config(self) -> MarketStoreConfig:
         """Retrieve the market store configuration from the experiment configuration."""
