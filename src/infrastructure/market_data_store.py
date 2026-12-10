@@ -34,26 +34,36 @@ class MarketDataStore:
         self._raw_fundamental_data = self._load_fundamental_data(market_store_config)
 
     def get_prices(self, market_store_config: MarketStoreConfig) -> pd.DataFrame:
-        """ Get price data based on market store configuration """
+        """ Prices for the configured universe plus the benchmark, over the configured dates """
+        tickers = self._universe_tickers(market_store_config)
+        if self.benchmark not in tickers:
+            tickers.append(self.benchmark)
+        return self._market_data_gateway.get_price_data(
+            tickers, market_store_config.start_date, market_store_config.end_date
+        )
+
+    def _universe_tickers(self, market_store_config: MarketStoreConfig) -> list:
+        """ The configured tickers, or every historical S&P 500 member plus the configured extras """
         if market_store_config.historical_sp500_tickers_path is None:
-            return self._market_data_gateway.get_price_data()
-        
+            return list(market_store_config.tickers)
+
         self._historical_sp500_universe = self._get_historical_sp500_universe(
             market_store_config.historical_sp500_tickers_path
         )
-
         members = self._get_historical_sp500_tickers(self._historical_sp500_universe)
         member_set = set(members)
         extras = [t for t in market_store_config.tickers if t not in member_set]
-        return self._market_data_gateway.get_price_data(members + extras)
+        return members + extras
 
     def _load_initial_data(self, market_store_config: MarketStoreConfig) -> pd.DataFrame:
         """ Load initial market data based on market store configuration """
         prices = self.get_prices(market_store_config)
+        if prices is None or prices.empty:
+            raise ValueError("Market Data Store not created properly, please check inputs.")
         prices = prices.sort_index()
         prices = prices.where(prices > 0)
         prices = prices.dropna(how='all')
-        if len(prices) == 0 or prices.isna().all().all() or prices is None:
+        if prices is None or prices.empty:
             raise ValueError("Market Data Store not created properly, please check inputs.")
 
         logger.info("Loaded market prices with shape %s", prices.shape)
