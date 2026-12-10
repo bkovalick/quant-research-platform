@@ -15,7 +15,7 @@ from domain.portfolio.tax_lot_ledger import TaxLotLedger
 from reporting.performance_analyzer import PerformanceAnalyzer
 from reporting.diagnostics import FactorRegressionDiagnostics, LongOnlyICDiagnostics, PairsSpreadDiagnostics
 from simulation.backtesting_engine import BacktestingEngine
-from simulation.market_state import MarketState
+from domain.market_state import MarketState
 from services.strategy_factory import StrategyFactory
 from services.optimizer_factory import OptimizerFactory
 from services.rebalance_problem_builder import RebalanceProblemBuilder

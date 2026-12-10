@@ -5,7 +5,7 @@ import logging
 from abc import ABC, abstractmethod
 
 from models.signals_config import SignalsConfig
-from simulation.market_state import MarketState
+from domain.market_state import MarketState
 
 class Signals(ABC):
     def __init__(self, 

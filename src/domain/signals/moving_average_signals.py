@@ -1,6 +1,6 @@
 import pandas as pd
 from models.signals_config import SignalsConfig
-from simulation.market_state import MarketState
+from domain.market_state import MarketState
 from domain.signals.registry import register_signal
 
 @register_signal("moving_average", "Moving Average",

@@ -12,7 +12,7 @@ if str(SRC) not in sys.path:
 
 from domain.signals.signals import Signals
 from models.market_config import MarketStateConfig
-from simulation.market_state import MarketState
+from domain.market_state import MarketState
 
 
 class _BetaSignals(Signals):

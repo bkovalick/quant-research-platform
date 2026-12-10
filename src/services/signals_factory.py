@@ -7,7 +7,7 @@ from domain.machine_learning.feature_builder import FeatureBuilder
 from domain.signals.machine_learning_signals import MLPredictorSignalsState
 from domain.signals.registry import signal_specs
 from models.signals_config import SignalsConfig
-from simulation.market_state import MarketState
+from domain.market_state import MarketState
 
 
 class SignalBuildContext:

@@ -1,6 +1,6 @@
 import numpy as np
 from models.signals_config import SignalsConfig
-from simulation.market_state import MarketState
+from domain.market_state import MarketState
 from domain.signals.risk_return_signals import RiskReturnSignals
 from domain.signals.registry import register_signal
 

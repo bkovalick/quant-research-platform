@@ -16,7 +16,7 @@ from models.market_config import MarketStateConfig
 from models.rebalance_context import RebalanceContext
 from models.rebalance_problem import RebalanceProblem
 from services.optimizer_factory import OptimizerFactory
-from simulation.market_state import MarketState
+from domain.market_state import MarketState
 
 TICKERS = ["AAPL", "MSFT", "NVDA", "AMZN"]
 # Market neutral and inside the +/-6% position bounds, so the turnover limit can be met.
