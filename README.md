@@ -26,6 +26,12 @@ cd src && uvicorn application.controller:app --reload   # :8000
 cd frontend && npm install && npm run dev               # :5173
 ```
 
+Tests, from the repo root (`pytest.ini` puts `src` on the import path):
+
+```bash
+python -m pytest
+```
+
 ## How it works
 
 An experiment config lists one or more strategies. For each one the runner builds market state from price data, constructs signals, assembles a rebalance problem, and steps a backtest loop forward through time. The engine advances a cursor day by day, drifts portfolio weights with realized returns, and calls the strategy on rebalance dates to get new target weights. Results go to DuckDB and optionally to an Excel report.
@@ -33,20 +39,21 @@ An experiment config lists one or more strategies. For each one the runner build
 ```text
 src/
 ├── run_local.py
-├── application/          FastAPI routes, ExperimentRunner
+├── analytics/            PerformanceAnalyzer, diagnostics (IC, factor regression)
+├── application/          FastAPI routes, ExperimentRunner, result export, Excel report, parameter sweeps
 ├── config/               experiment_*.json
 ├── domain/
+│   ├── market_state.py   MarketState: prices, returns, and the backtest cursor
 │   ├── machine_learning/ FeatureBuilder, CrossSectionalModel (Ridge), ReturnPredictor
-│   ├── optimizers/       CVXPY-based portfolio optimizer
+│   ├── optimizers/       CVXPY-based portfolio optimizer, fixed-weight optimizer
 │   ├── portfolio/        weights, returns, turnover over time
 │   ├── signals/          momentum, mean reversion, Black-Litterman, ML, vol forecast, pairs
 │   └── strategies/       turn signals into target weights
 ├── infrastructure/       yfinance gateway, DuckDB persistence
 ├── models/               data containers (RebalanceProblem, BacktestResult, StrategyRun)
 ├── reference/            asset class and sector maps
-├── reporting/            PerformanceAnalyzer, diagnostics, Excel export
 ├── services/             factories, RebalanceProblemBuilder, SignalFactory
-├── simulation/           BacktestingEngine, MarketState, parameter sweeps
+├── simulation/           BacktestingEngine
 └── utils/                lookback windows, rebalance step logic
 ```
 
@@ -107,4 +114,4 @@ Results shows a strategy table, a cumulative wealth chart with benchmark overlay
 
 ## Conventions
 
-Models are data containers — calculations belong in builders, services, or domain classes. Imports are absolute from the `src` root, never relative. To add a strategy or optimizer, implement it under the matching `domain/` package and register it in the corresponding factory under `services/`.
+Models are data containers — calculations belong in builders, services, or domain classes. Imports are absolute from the `src` root, never relative. To add a strategy or signal, implement it under `domain/strategies/` or `domain/signals/` and decorate it with `@register_strategy` or `@register_signal`; the factories and the UI catalog pick it up. To add an optimizer, implement it under `domain/optimizers/` and register it in `services/optimizer_factory.py`.

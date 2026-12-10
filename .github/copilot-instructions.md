@@ -1,63 +1,33 @@
+# Copilot Instructions — quant-research-platform
 
-# Copilot Instructions — portfolio-optimizer
+A config-driven backtesting platform for systematic strategies. An experiment JSON lists
+strategies; each run builds market state, signals and a rebalance problem, steps a backtest
+forward through time, then computes performance metrics and diagnostics. See README.md for
+setup and the full walkthrough.
 
-## Project Overview
-This repository is an experimental toolkit for portfolio rebalancing and optimization, focusing on Sharpe ratio maximization and mean-variance optimization. It uses modular, pluggable optimizer classes (MOSEK Fusion API) and a clear data pipeline for reproducible experiments.
+## Layout (`src/`)
 
-## Architecture & Key Patterns
-- **Data pipeline:**
-  - [src/portfolio/rebalance_problem_builder.py](src/portfolio/rebalance_problem_builder.py) orchestrates fetching market data, computing statistics, and building a pure data container ([src/portfolio/rebalance_problem.py](src/portfolio/rebalance_problem.py)).
-  - Builders prepare all numeric/statistical inputs; no logic in data containers.
-- **Optimizers:**
-  - All optimizers implement `IOptimizer` ([src/core/optimizers/ioptimizer.py](src/core/optimizers/ioptimizer.py)) with a single `optimize(rebalance_problem)` method.
-  - Implementations live in `src/core/optimizers/<name>/`, e.g. [maximize_sharp_optimizer/maximize_sharpe.py](src/core/optimizers/maximize_sharp_optimizer/maximize_sharpe.py).
-  - Use MOSEK Fusion: always use `with Model() as M:` context, define variables with `Domain.*`, add constraints, set objective, call `M.solve()`, extract results via `.level()`.
-  - Register new optimizers in [optimizer_factory.py](src/core/optimizers/optimizer_factory.py) for use via config.
-- **Backtesting:**
-  - [src/backtesting/backtesting_engine.py](src/backtesting/backtesting_engine.py) runs backtests using portfolio wrappers (e.g. `FixedWeightPortfolio`, `MaxSharpePortfolio`).
-- **Import conventions:**
-  - Use absolute imports from the `src` root (e.g. `from core.optimizers...`).
-  - Run as `python -m src.main` or set `PYTHONPATH=src` for import resolution.
+- `application/` — FastAPI controller, `ExperimentRunner`, result export (JSON/pickle, Excel report), parameter sweeps
+- `analytics/` — `PerformanceAnalyzer` (metrics) and diagnostics (IC, Fama-French factor regression)
+- `domain/` — the finance logic: `MarketState`, signals, strategies, optimizers (CVXPY), portfolio, machine learning
+- `infrastructure/` — data gateways (yfinance, SEC EDGAR, Fama-French), the market-data cache, DuckDB results
+- `models/` — data containers and config dataclasses
+- `services/` — factories and builders that wire domain objects together
+- `simulation/` — `BacktestingEngine`
+- `config/` — experiment `*.json` files (synced into `frontend/public/` by the Vite dev server)
 
-## Developer Workflows
-- **Setup:**
-  - Create and activate a virtualenv in root: `.venv/`
-  - Install dependencies: `pip install -r requirements.txt`
-  - MOSEK and Gurobi require licenses (see vendor docs; set env vars as needed).
-- **Run:**
-  - Entry point: [src/main.py](src/main.py)
-  - Typical pattern: build config dict → use `RebalanceProblemBuilder` → pass to optimizer → run backtest.
-  - Example:
-    ```python
-    builder = RebalanceProblemBuilder(config)
-    problem = builder.build()
-    optimizer.optimize(problem)
-    ```
-- **Adding an optimizer:**
-  - Create a new subdir in `src/core/optimizers/`, implement class inheriting `IOptimizer`.
-  - Register in `optimizer_factory._optimizers`.
-  - Use MOSEK Fusion idioms as above.
-- **Data ingestion:**
-  - Update both `marketdatagateway.py` and `RebalanceProblemBuilder` if changing data sources or formats.
-  - Builders expect cleaned numpy arrays for all statistics.
+`frontend/` is a React + Vite app that talks to the backend at `localhost:8000`.
 
-## Project-Specific Conventions
-- **No business logic in data containers** (e.g. `RebalanceProblem` is pure data; all calculations in builder or utility modules).
-- **Absolute imports only**; never use relative imports.
-- **Keep boundaries clear:**
-  - Builders: data prep only
-  - Optimizers: optimization only
-  - Backtesting: evaluation only
-- **MOSEK Fusion usage:** always use context manager, never global model objects.
+## Conventions
 
-## Quick AI Checks
-- When editing optimizers, search for `Model(` or `mosek.fusion` to ensure correct usage.
-- After adding an optimizer, check `optimizer_factory._optimizers` mapping.
-- Use public attributes of `RebalanceProblem` (e.g. `problem.mean_vector`), not `get_*` methods.
+- Models are data containers; calculations belong in builders, services, or domain classes.
+- Imports are absolute from the `src` root (`from domain.market_state import MarketState`), never relative.
+- Lower layers don't import higher ones: `domain/` doesn't import `simulation/`, `services/` or `application/`.
+- New strategy or signal: add the class under `domain/strategies/` or `domain/signals/` and decorate it with
+  `@register_strategy` / `@register_signal`; the factories and the UI catalog (`GET /catalog`) pick it up.
+- New optimizer: implement it under `domain/optimizers/` and register it in `services/optimizer_factory.py`.
+- New config dataclasses parse with `check_keys` (`models/config_parsing.py`) so an unknown key fails at load time.
 
-## Not Included
-- No CI/tests by default — add unit tests for new core logic.
-- License setup for MOSEK/Gurobi is environment-specific.
+## Tests
 
----
-If any section is unclear or incomplete, please provide feedback for further iteration.
+Run `python -m pytest` from the repo root; `pytest.ini` puts `src` on the import path.
