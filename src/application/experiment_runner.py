@@ -27,7 +27,10 @@ from models.signals_config import SignalsConfig
 from models.experiment import Experiment
 from models.backtest_result import BacktestResult
 from models.monitoring_stats import MonitoringStats
+from infrastructure.backtest_market_data_gateway import BacktestMarketDataGateway
+from infrastructure.live_market_data_gateway import LiveMarketDataGateway
 from infrastructure.market_data_gateway import MarketDataGateway
+from infrastructure.fundamental_data_gateway import FundamentalDataGateway
 from infrastructure.market_data_store import MarketDataStore
 from infrastructure.market_data_cache import cache_enabled
 
@@ -36,7 +39,6 @@ logger = logging.getLogger(__name__)
 _MARKET_STORE_CACHE = {}
 _DRAIN_STOP = ("__stop__", {})
 _CANCEL_POLL_S = 0.5
-
 
 def _drain_progress(queue, progress: ProgressCallback) -> None:
     """Forward progress events from worker processes to the in-process callback."""
@@ -58,10 +60,28 @@ def get_market_store(market_store_config: MarketStoreConfig) -> MarketDataStore:
     """Cache market data store per process and config to avoid repeated loads."""
     cache_key = _market_store_cache_key(market_store_config)
     if cache_key not in _MARKET_STORE_CACHE:
-        _MARKET_STORE_CACHE[cache_key] = MarketDataStore(market_store_config)
+        _MARKET_STORE_CACHE[cache_key] = MarketDataStore(
+            market_store_config,
+            build_market_data_gateway(market_store_config),
+            build_fundamental_data_gateway()
+        )
     return _MARKET_STORE_CACHE[cache_key]
 
-def build_monitors(run, monitoring_type, periods_per_year: Optional[int] = None):
+def build_market_data_gateway(market_store_config: MarketStoreConfig) -> MarketDataGateway:
+    """Build and return a MarketDataGateway instance based on the data source type."""
+    if market_store_config.data_source.get("type") == "yfinance":
+        return BacktestMarketDataGateway(market_store_config)
+    elif market_store_config.data_source.get("type") == "live":
+        return LiveMarketDataGateway(market_store_config)
+    else:
+        raise ValueError(f"Unknown market data gateway type: {market_store_config.data_source.get('type')}")
+
+def build_fundamental_data_gateway() -> FundamentalDataGateway:
+    """Build and return a FundamentalDataGateway instance."""
+    return FundamentalDataGateway()
+
+def build_monitors(run, monitoring_type, periods_per_year: Optional[int] = None) -> list:
+    """Build a list of monitoring objects based on the run and monitoring type."""
     monitors = []
 
     strategy_monitor = {
@@ -77,6 +97,7 @@ def build_monitors(run, monitoring_type, periods_per_year: Optional[int] = None)
     return monitors
 
 def merge_monitoring_stats(*stats: Optional[MonitoringStats]) -> MonitoringStats:
+    """Merge multiple MonitoringStats objects into a single one, preferring non-None values."""
     merged = {
         "ic_statistics": None,
         "ic_summary": None,
@@ -100,22 +121,26 @@ def merge_monitoring_stats(*stats: Optional[MonitoringStats]) -> MonitoringStats
     )
     
 def build_signal_config(strategy_cfg: dict) -> Optional[SignalsConfig]:
+    """Build a SignalsConfig from the strategy configuration, or return None if not specified."""
     cfg = strategy_cfg.get("signals_config")
     if not cfg: 
         return None
     return SignalsConfig.from_dict(cfg, strategy_cfg.get("market_state_config", {}).get("market_frequency", "d"))
 
 def build_market_state_config(strategy_cfg: dict) -> MarketStateConfig:
+    """Build a MarketStateConfig from the strategy configuration."""
     cfg = strategy_cfg.get("market_state_config")
     if not cfg: raise ValueError("Error: Market state configuration must be present to run a backtest")
     return MarketStateConfig.from_dict(cfg)
 
 def build_signals_factory(strategy_cfg: dict, market_state: MarketState) -> SignalFactory:
+    """Build a SignalFactory based on the strategy configuration and market state."""
     signal_config = build_signal_config(strategy_cfg)
     signals_factory = SignalFactory(signal_config, market_state)
     return signals_factory
 
 def build_tax_lot_ledger(rebalance_problem) -> Optional[TaxLotLedger]:
+    """Build a TaxLotLedger if the rebalance problem applies a tax objective."""
     if rebalance_problem.apply_tax_objective:
         return TaxLotLedger()
     return None
@@ -296,7 +321,7 @@ class ExperimentRunner:
         instead of all hitting yfinance at the same time."""
         if "yfinance" not in (m_cfg.data_source or {}) or not cache_enabled():
             return
-        MarketDataGateway.get_price_data(m_cfg, tickers=list(m_cfg.tickers))
+        BacktestMarketDataGateway.get_price_data(m_cfg, tickers=list(m_cfg.tickers))
 
     def _get_market_config(self) -> MarketStoreConfig:
         """Retrieve the market store configuration from the experiment configuration."""
