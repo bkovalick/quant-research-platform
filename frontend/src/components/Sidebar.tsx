@@ -1297,7 +1297,10 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                       return (
                         <div key={key} style={{ marginTop: 10 }}>
                           <div style={blHeader}>
-                            <span style={blLabel}>{labelText}</span>
+                            <span style={blLabel}>
+                              {labelText}
+                              <span title={tooltip} style={{ marginLeft: 3, color: "#58a6ff", cursor: "help", fontSize: 11 }}>ⓘ</span>
+                            </span>
                             <button style={blAddBtn} onClick={addConstraint}>+ Add</button>
                           </div>
 
@@ -1421,7 +1424,6 @@ const sectionStyle: CSSProperties = { display: "flex", flexDirection: "column", 
 const sectionTitle: CSSProperties = { fontSize: 10, textTransform: "uppercase", color: "#8b949e", letterSpacing: "0.6px", margin: 0, marginBottom: 1 }
 const labelStyle: CSSProperties = { fontSize: 10, color: "#8b949e" }
 const inputStyle: CSSProperties = { background: "#161b22", border: "1px solid #30363d", borderRadius: 4, color: "#e6edf3", padding: "3px 6px", fontSize: 11, width: "100%", boxSizing: "border-box" }
-const fileInput: CSSProperties = { fontSize: 11, color: "#8b949e" }
 const pill: CSSProperties = { fontSize: 10, color: "#3fb950", background: "#0f2b14", border: "1px solid #238636", borderRadius: 20, padding: "1px 8px", display: "inline-block" }
 const runButton: CSSProperties = { padding: "8px 12px", background: "#238636", border: "none", color: "white", cursor: "pointer", borderRadius: 6, fontWeight: 600, fontSize: 12, width: "100%" }
 const divider: CSSProperties = { borderColor: "#2a2f3a", margin: "2px 0" }
@@ -1453,7 +1455,6 @@ const tickerChip: CSSProperties = { background: "none", border: "1px solid #3036
 const tickerChipActive: CSSProperties = { ...tickerChip, background: "#0f2b14", border: "1px solid #238636", color: "#3fb950" }
 const smallBtn: CSSProperties = { background: "none", border: "1px solid #30363d", borderRadius: 3, color: "#8b949e", fontSize: 10, cursor: "pointer", padding: "2px 6px" }
 const loadButton: CSSProperties = { padding: "8px 12px", background: "#1f6feb", border: "none", color: "white", cursor: "pointer", borderRadius: 6, fontWeight: 600, fontSize: 12, width: "100%" }
-const exportButton: CSSProperties = { padding: "8px 12px", background: "none", border: "1px solid #238636", color: "#3fb950", cursor: "pointer", borderRadius: 6, fontWeight: 600, fontSize: 12, width: "100%" }
 const signalNote: CSSProperties = { fontSize: 10.5, color: "#8b949e", lineHeight: 1.5, padding: "2px 0" }
 const lockedValue: CSSProperties = {
   display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8,

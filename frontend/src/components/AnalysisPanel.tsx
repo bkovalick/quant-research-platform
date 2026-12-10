@@ -64,11 +64,10 @@ function MetricTooltip({ label, children }: { label: string; children: React.Rea
 
 interface Props {
   runs: any[]
-  selectedRun: any
   dateWindow: DateWindow | null
 }
 
-export default function AnalysisPanel({ runs, selectedRun, dateWindow }: Props) {
+export default function AnalysisPanel({ runs, dateWindow }: Props) {
   const [tab, setTab] = useState<AnalysisTab>("risk")
 
   if (!runs || runs.length === 0) return null
@@ -321,7 +320,7 @@ function DrawdownView({ runs }: any) {
               formatter={(v: any) => v.toFixed(2) + "%"}
             />
             <Bar dataKey="Max DD" radius={[3,3,0,0]}>
-              {barData.map((entry: any, i: number) => (
+              {barData.map((_: unknown, i: number) => (
                 <Cell key={i} fill={COLORS[i % COLORS.length]} />
               ))}
             </Bar>
