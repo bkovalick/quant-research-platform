@@ -1,6 +1,6 @@
 from application.experiment_runner import ExperimentRunner
 from application.result_export import save_experiment_files, load_experiment_pickle
-from reporting.report_generation import ExcelGenerator
+from application.excel_report import ExcelGenerator
 from simulation.parameter_sweeps import ParameterSweeps
 from utils.logging_config import setup_logging
 

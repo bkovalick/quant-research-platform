@@ -24,7 +24,7 @@ Build a class that's entire purpose is to build custom configuration files or on
 """
 
 from application.experiment_runner import ExperimentRunner
-from reporting.report_generation import ExcelGenerator
+from application.excel_report import ExcelGenerator
 
 import json
 from io import BytesIO

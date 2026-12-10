@@ -9,7 +9,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from reporting.performance_analyzer import PerformanceAnalyzer
+from analytics.performance_analyzer import PerformanceAnalyzer
 
 
 def test_rolling_alpha_recovers_annualized_regression_intercept():

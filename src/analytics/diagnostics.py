@@ -1,3 +1,5 @@
+"""Post-backtest diagnostics for strategy runs: signal IC, pairs-spread IC, and
+Fama-French factor regression."""
 import abc
 import pandas as pd
 import numpy as np

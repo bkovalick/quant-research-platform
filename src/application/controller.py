@@ -16,7 +16,7 @@ from utils.logging_config import setup_logging
 from application.experiment_runner import ExperimentRunner
 from application.progress import ProgressTracker, RunCancelled
 from application.result_export import experiment_ui_payload, save_experiment_files
-from reporting.report_generation import ExcelGenerator
+from application.excel_report import ExcelGenerator
 from models.experiment import Experiment
 from models.backtest_result import BacktestResult
 from models.strategy_run import StrategyRun
