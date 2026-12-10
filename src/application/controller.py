@@ -4,6 +4,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Optional
 from datetime import datetime
+import pandas as pd
 from fastapi import FastAPI, Body, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import Response
@@ -17,6 +18,7 @@ from application.experiment_runner import ExperimentRunner
 from application.progress import ProgressTracker, RunCancelled
 from application.result_export import experiment_ui_payload, save_experiment_files
 from reporting.report_generation import ExcelGenerator
+from reporting.performance_analyzer import PerformanceAnalyzer
 from models.experiment import Experiment
 from models.backtest_result import BacktestResult
 from models.strategy_run import StrategyRun
@@ -207,3 +209,22 @@ def list_experiments() -> list[Experiment]:
     logger.info(f"Listing available experiments")
     with ExperimentMetaDataDataGateway(_resolve_db()) as gateway:
         return gateway.list_of_experiments() or []
+
+@app.post("/compute_summary")
+def compute_summary(returns: pd.Series, turnover: pd.Series, benchmark_returns: pd.Series, config: dict = Body(...)):
+    """Compute summary performance metrics for the portfolio based on the provided returns, turnover, and benchmark returns."""
+    market_store_config = config.get("market_store_config", None)
+    market_state_config = config.get("market_state_config", None)
+    if market_store_config is None or market_state_config is None:
+        raise ValueError("Market Store and State Configurations must both be valid")
+    
+    risk_free_rate = market_store_config.risk_free_rate
+    if risk_free_rate is None or risk_free_rate < 0:
+        raise ValueError("Risk Free Rate cannot be none and must be greater than or equal to 0")
+
+    annual_trading_days = market_state_config.annual_trading_days
+    if annual_trading_days is None or annual_trading_days < 0:
+        raise ValueError("Annual Trading Days cannot be none and must be greater than or equal to 0")
+
+    analyzer = PerformanceAnalyzer()
+    return analyzer.compute_summary(returns, turnover, benchmark_returns, risk_free_rate, annual_trading_days)
