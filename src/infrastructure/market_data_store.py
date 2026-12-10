@@ -3,8 +3,8 @@ import logging
 import os
 from pathlib import Path
 
-from infrastructure.market_data_gateway import MarketDataGateway
 from infrastructure.fundamental_data_gateway import FundamentalDataGateway
+from infrastructure.market_data_gateway import MarketDataGateway
 from models.market_config import MarketStoreConfig
 
 logger = logging.getLogger(__name__)
@@ -16,36 +16,27 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 class MarketDataStore:
     """ Environment to interact with market data gateway """
     def __init__(self, 
-                 market_store_config: MarketStoreConfig):
+                 market_store_config: MarketStoreConfig,
+                 market_data_gateway: MarketDataGateway,
+                 fundamental_data_gateway: FundamentalDataGateway):
         """ Initialize with market data gateway and parameters """
+        logger.info("Initializing MarketDataStore for %s to %s", market_store_config.start_date, market_store_config.end_date)
         self.benchmark = market_store_config.benchmark
         self.transaction_cost = market_store_config.transaction_cost
         self.apply_market_caps = market_store_config.apply_market_caps
         self.fundamental_data_source = market_store_config.fundamental_data_source
-        logger.info("Initializing MarketDataStore for %s to %s", market_store_config.start_date, market_store_config.end_date)
-        self._prices = self.get_prices(market_store_config)
-        self._prices = self._prices.sort_index()
-        self._prices = self._prices.where(self._prices > 0)
-        self._prices = self._prices.dropna(how='all')
         self._market_caps = None
         self._sectors = None
-
-        if len(self._prices) == 0:
-            raise ValueError("Market Data Store not created properly, please check inputs.")
-
+    
+        self._market_data_gateway = market_data_gateway
+        self._fundamental_data_gateway = fundamental_data_gateway
+        self._prices = self._load_initial_data(market_store_config)
         self._raw_fundamental_data = self._load_fundamental_data(market_store_config)
-
-        logger.info("Loaded market prices with shape %s", self._prices.shape)
-        self._prices = self._prices.ffill(limit=MAX_FILL_DAYS)
-        if "CASH" not in self._prices.columns:
-            daily_rate = market_store_config.risk_free_rate / 252
-            n = len(self._prices)
-            self._prices["CASH"] = (1 + daily_rate) ** pd.Series(range(n), index=self._prices.index)
 
     def get_prices(self, market_store_config: MarketStoreConfig) -> pd.DataFrame:
         """ Get price data based on market store configuration """
         if market_store_config.historical_sp500_tickers_path is None:
-            return MarketDataGateway.get_price_data(market_store_config)
+            return self._market_data_gateway.get_price_data()
         
         self._historical_sp500_universe = self._get_historical_sp500_universe(
             market_store_config.historical_sp500_tickers_path
@@ -54,17 +45,33 @@ class MarketDataStore:
         members = self._get_historical_sp500_tickers(self._historical_sp500_universe)
         member_set = set(members)
         extras = [t for t in market_store_config.tickers if t not in member_set]
-        return MarketDataGateway.get_price_data(market_store_config, members + extras)
+        return self._market_data_gateway.get_price_data(members + extras)
 
+    def _load_initial_data(self, market_store_config: MarketStoreConfig) -> pd.DataFrame:
+        """ Load initial market data based on market store configuration """
+        prices = self.get_prices(market_store_config)
+        prices = prices.sort_index()
+        prices = prices.where(prices > 0)
+        prices = prices.dropna(how='all')
+        if len(prices) == 0 or prices.isna().all().all() or prices is None:
+            raise ValueError("Market Data Store not created properly, please check inputs.")
+
+        logger.info("Loaded market prices with shape %s", prices.shape)
+        prices = prices.ffill(limit=MAX_FILL_DAYS)
+        if "CASH" not in prices.columns:
+            daily_rate = market_store_config.risk_free_rate / 252
+            n = len(prices)
+            prices["CASH"] = (1 + daily_rate) ** pd.Series(range(n), index=prices.index)
+
+        return prices
+    
     def _load_fundamental_data(self, market_store_config: MarketStoreConfig) -> pd.DataFrame | None:
-        """Fundamentals for every priced ticker, or None when no source is configured. The window
-        opens FUNDAMENTAL_LOOKBACK_DAYS before the price start so that filings made before the
-        first backtest date are available on day one."""
+        """ Load fundamental data for priced tickers, or return None if no source is configured. """
         if not self.fundamental_data_source:
             return None
         tickers = [t for t in self._prices.columns if t != "CASH"]
         start = pd.Timestamp(market_store_config.start_date) - pd.Timedelta(days=FUNDAMENTAL_LOOKBACK_DAYS)
-        return FundamentalDataGateway.get_fundamental_market_data(
+        return self._fundamental_data_gateway.get_fundamental_market_data(
             self.fundamental_data_source, tickers, start, market_store_config.end_date
         )
 
@@ -114,16 +121,15 @@ class MarketDataStore:
         if not self.apply_market_caps:
             return pd.Series(dtype=float)
         if self._market_caps is None:
-            self._market_caps = MarketDataGateway.get_market_caps(self.prices.columns.tolist())
+            self._market_caps = self._market_data_gateway.get_market_caps(self.prices.columns.tolist())
             if "CASH" not in self._market_caps:
                 self._market_caps["CASH"] = 0
         return pd.Series(self._market_caps).fillna(0)
     
-    
     @property
     def sectors(self) -> pd.Series:
         if self._sectors is None:
-            self._sectors = MarketDataGateway.get_sector_data(self.prices.columns.tolist())
+            self._sectors = self._market_data_gateway.get_sector_data(self.prices.columns.tolist())
         return pd.Series(self._sectors).fillna("Unknown")
 
     @property
