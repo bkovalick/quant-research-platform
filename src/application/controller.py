@@ -4,10 +4,13 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Optional
 from datetime import datetime
-from fastapi import FastAPI, Body, HTTPException
+from fastapi import FastAPI, Body, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import Response
 from io import BytesIO
+import hashlib
+import re
+import pandas as pd
 import logging
 import os
 from pathlib import Path
@@ -27,6 +30,8 @@ from services.catalog import build_catalog
 
 DEFAULT_RESULTS_DB = "research.duckdb"
 RESULTS_DIR = Path(__file__).resolve().parents[2] / "backtest_results"
+UPLOADED_PRICES_DIR = Path(__file__).resolve().parents[2] / "data" / "uploaded_prices"
+MAX_PRICE_CSV_BYTES = 200 * 1024 * 1024
 MAX_PARALLEL_WORKERS = 2
 
 setup_logging()
@@ -123,6 +128,38 @@ def _get_job(job_id: str) -> _Job:
     if job is None:
         raise HTTPException(status_code=404, detail=f"Unknown job {job_id}")
     return job
+
+@app.post("/price-csv")
+async def upload_price_csv(request: Request, filename: str = "prices.csv"):
+    """Store a price CSV picked in the browser and return the path to put in data_source.
+    The file is the raw request body. It's named by content hash, so uploading the same
+    file again reuses the same path (and the same in-process market store)."""
+    content = await request.body()
+    if not content:
+        raise HTTPException(status_code=400, detail="The CSV file is empty")
+    if len(content) > MAX_PRICE_CSV_BYTES:
+        raise HTTPException(status_code=413, detail="The CSV file is larger than 200 MB")
+    try:
+        prices = pd.read_csv(BytesIO(content), index_col=0, parse_dates=True)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Could not read {filename} as CSV: {exc}")
+    if prices.empty or not isinstance(prices.index, pd.DatetimeIndex):
+        raise HTTPException(status_code=400,
+                            detail=f"{filename} needs dates in the first column and one column per ticker")
+
+    stem = re.sub(r"[^A-Za-z0-9_-]+", "_", Path(filename).stem)[:60] or "prices"
+    path = UPLOADED_PRICES_DIR / f"{hashlib.sha256(content).hexdigest()[:16]}_{stem}.csv"
+    UPLOADED_PRICES_DIR.mkdir(parents=True, exist_ok=True)
+    if not path.exists():
+        path.write_bytes(content)
+    logger.info("Stored uploaded price CSV %s as %s (%s rows, %s tickers)", filename, path, len(prices), len(prices.columns))
+    return {
+        "path": str(path),
+        "tickers": [str(c) for c in prices.columns],
+        "start": str(prices.index.min().date()),
+        "end": str(prices.index.max().date()),
+        "rows": len(prices),
+    }
 
 @app.post("/experiments")
 def start_experiment(config: dict = Body(...), parallel: bool = False, max_workers: int = 2, persist: bool = False):
