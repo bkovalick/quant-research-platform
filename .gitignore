@@ -209,3 +209,6 @@ backtest_results/
 src/*.duckdb
 # Local market data cache (prices + ticker info), rebuilt on demand
 data/market_cache/
+
+# Price CSVs picked in the UI, copied here so the backend can read them
+data/uploaded_prices/

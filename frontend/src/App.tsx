@@ -14,6 +14,8 @@ import { colorForRun } from "./utils/strategyColors"
 import DownloadReport from "./components/DownloadReport"
 import AttributionPage from "./components/AttributionPage"
 import type { DateWindow } from "./utils/metricsUtils"
+import { button } from "./utils/ui"
+import { formatStrategyName } from "./utils/strategyName"
 
 /** The fields App relies on; the rest of a strategy run passes through untouched. */
 interface Run { run_id: string; strategy_name: string; [key: string]: unknown }
@@ -157,9 +159,6 @@ export default function App() {
   )
 }
 
-function formatStrategyName(name: string) {
-  return name.replace("_portfolio", "").replace(/_/g, " ")
-}
 
 function EmptyResults({ onOpenLab }: { onOpenLab: () => void }) {
   return (
@@ -186,8 +185,12 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
     if (this.state.error) {
       return (
         <div style={errorBox}>
-          <div style={errorTitle}>A component crashed while rendering</div>
-          <pre style={errorPre}>{String(this.state.error)}</pre>
+          <div style={errorTitle}>This view couldn't be displayed</div>
+          <div style={emptyLine}>The rest of the app still works. Try again, or reload the page if it keeps happening.</div>
+          <details style={{ marginBottom: 16 }}>
+            <summary style={{ cursor: "pointer", fontSize: "var(--fs-sm)", color: "var(--text-muted)", marginBottom: 8 }}>Technical details</summary>
+            <pre style={errorPre}>{String(this.state.error)}</pre>
+          </details>
           <button style={emptyCta} onClick={() => this.setState({ error: null })}>
             Try again
           </button>
@@ -203,8 +206,8 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 const shell: CSSProperties = {
   display: "flex",
   minHeight: "100vh",
-  background: "#0d1117",
-  color: "#e6edf3",
+  background: "var(--bg)",
+  color: "var(--text)",
   fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif",
 }
 const main: CSSProperties = { flex: 1, minWidth: 0 }
@@ -214,34 +217,31 @@ const resultsHeader: CSSProperties = {
   marginBottom: 12, gap: 16,
 }
 const resultsTitle: CSSProperties = {
-  fontSize: 16, fontWeight: 600, color: "#e6edf3", margin: 0, letterSpacing: "0.2px",
+  fontSize: 16, fontWeight: 600, color: "var(--text)", margin: 0, letterSpacing: "0.2px",
 }
 const headerControls: CSSProperties = {
   display: "flex", alignItems: "center", gap: 14,
 }
 const selectLabel: CSSProperties = {
   display: "flex", alignItems: "center", gap: 8,
-  fontSize: 11, color: "#8b949e", whiteSpace: "nowrap",
+  fontSize: 11, color: "var(--text-muted)", whiteSpace: "nowrap",
 }
 const runSelect: CSSProperties = {
-  background: "#161b22", color: "#e6edf3", border: "1px solid #2a2f3a",
-  borderRadius: 6, padding: "5px 10px", fontSize: 12, minWidth: 180,
+  background: "var(--surface)", color: "var(--text)", border: "1px solid var(--border-muted)",
+  borderRadius: "var(--radius)", padding: "5px 10px", fontSize: 12, minWidth: 180,
 }
 
 const emptyResults: CSSProperties = {
   display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
   minHeight: "70vh", textAlign: "center", padding: 24,
 }
-const emptyTitle: CSSProperties = { fontSize: 16, fontWeight: 600, color: "#e6edf3", marginBottom: 8 }
-const emptyLine: CSSProperties = { fontSize: 12.5, color: "#8b949e", maxWidth: 380, lineHeight: 1.6, marginBottom: 18 }
-const emptyCta: CSSProperties = {
-  background: "#238636", color: "#fff", border: "none", borderRadius: 6,
-  padding: "8px 16px", fontSize: 13, cursor: "pointer",
-}
+const emptyTitle: CSSProperties = { fontSize: 16, fontWeight: 600, color: "var(--text)", marginBottom: 8 }
+const emptyLine: CSSProperties = { fontSize: 12.5, color: "var(--text-muted)", maxWidth: 380, lineHeight: 1.6, marginBottom: 18 }
+const emptyCta: CSSProperties = button("primary", "lg")
 const errorBox: CSSProperties = { padding: 32, maxWidth: 720, margin: "0 auto" }
-const errorTitle: CSSProperties = { fontSize: 14, fontWeight: 600, color: "#f85149", marginBottom: 10 }
+const errorTitle: CSSProperties = { fontSize: 14, fontWeight: 600, color: "var(--danger)", marginBottom: 10 }
 const errorPre: CSSProperties = {
-  background: "#161b22", border: "1px solid #2a2f3a", borderRadius: 6,
-  padding: 14, fontSize: 12, color: "#c9d1d9", whiteSpace: "pre-wrap",
+  background: "var(--surface)", border: "1px solid var(--border-muted)", borderRadius: "var(--radius)",
+  padding: 14, fontSize: 12, color: "var(--text-2)", whiteSpace: "pre-wrap",
   marginBottom: 16,
 }

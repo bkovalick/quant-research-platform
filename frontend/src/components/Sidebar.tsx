@@ -2,11 +2,13 @@ import { useEffect, useState } from "react"
 import type { CSSProperties } from "react"
 import RunProgressPanel from "./RunProgress"
 import Switch from "./Switch"
-import { cancelExperiment, fetchCatalog, fetchMlFeatures, RunCancelledError, runExperimentWithProgress } from "../utils/runExperiment"
+import { cancelExperiment, fetchCatalog, fetchMlFeatures, RunCancelledError, runExperimentWithProgress, uploadPriceCsv } from "../utils/runExperiment"
 import type { Catalog, MlFeatureCatalog, RunProgress, SaveStatus } from "../utils/runExperiment"
 import { mergeStrategySets } from "../utils/mergeStrategySets"
 import type { MergeResult } from "../utils/mergeStrategySets"
 import { starterStrategySet } from "../utils/starterStrategySet"
+import { button, friendlyError } from "../utils/ui"
+import { formatStrategyName } from "../utils/strategyName"
 
 const PERSIST_PREF_KEY = "qrp.persistRuns"
 
@@ -68,6 +70,24 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
   const [resultsError, setResultsError] = useState<string | null>(null)
 
   /** Open an experiment_*.json saved by a run (run_local.py writes one to backtest_results/<date>/). */
+  const handlePickPriceCsv = async (e: { target: HTMLInputElement }) => {
+    const file: File | undefined = e.target.files?.[0]
+    e.target.value = ""
+    if (!file) return
+    setPriceCsvError(null)
+    setPriceCsvInfo(null)
+    setPriceCsvUploading(true)
+    try {
+      const uploaded = await uploadPriceCsv(file)
+      setPriceCsvPath(uploaded.path)
+      setPriceCsvInfo(`${file.name} · ${uploaded.tickers.length} tickers · ${uploaded.start} to ${uploaded.end}`)
+    } catch (err) {
+      setPriceCsvError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setPriceCsvUploading(false)
+    }
+  }
+
   const handleOpenResults = async (e: any) => {
     const file: File | undefined = e.target.files?.[0]
     e.target.value = ""
@@ -92,6 +112,11 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
   const [transactionCost, setTransactionCost] = useState(0.003)
   const [benchmark, setBenchmark] = useState("SPY")
   const [riskFreeRate, setRiskFreeRate] = useState(0.03)
+  const [priceSource, setPriceSource] = useState<"yfinance" | "csv">("yfinance")
+  const [priceCsvPath, setPriceCsvPath] = useState("")
+  const [priceCsvInfo, setPriceCsvInfo] = useState<string | null>(null)
+  const [priceCsvError, setPriceCsvError] = useState<string | null>(null)
+  const [priceCsvUploading, setPriceCsvUploading] = useState(false)
   const [strategySet, setStrategySet] = useState<any>(null)
   const [selectedIdx, setSelectedIdx] = useState(0)
   const [editedStrategies, setEditedStrategies] = useState<any[]>([])
@@ -186,6 +211,13 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
     if (typeof msc.benchmark === "string") setBenchmark(msc.benchmark)
     if (typeof msc.transaction_cost === "number") setTransactionCost(msc.transaction_cost)
     if (typeof msc.risk_free_rate === "number") setRiskFreeRate(msc.risk_free_rate)
+    const csvPath = (msc.data_source as { csv?: unknown } | undefined)?.csv
+    if (typeof csvPath === "string") {
+      setPriceSource("csv")
+      setPriceCsvPath(csvPath)
+    } else {
+      setPriceSource("yfinance")
+    }
   }
 
   /** Start a strategy set from scratch (no JSON) and open it in the Strategy Lab. */
@@ -222,6 +254,10 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
       setRunError("Every loaded strategy is pinned — unpin one to run it again.")
       return
     }
+    if (priceSource === "csv" && !priceCsvPath.trim()) {
+      setRunError("Enter the path of the price CSV, or switch Prices back to yfinance.")
+      return
+    }
     setRunCount(strategiesToRun.length)
 
     for (const s of strategiesToRun) {
@@ -248,7 +284,8 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
         end_date: endDate,
         transaction_cost: transactionCost,
         risk_free_rate: riskFreeRate,
-        benchmark: benchmark
+        benchmark: benchmark,
+        data_source: priceSource === "csv" ? { csv: priceCsvPath.trim() } : { yfinance: null }
       },
       strategies: strategiesToRun
     }
@@ -456,7 +493,7 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
   const hasVix = (currentStrategy?.market_state_config?.exogenous_tickers ?? []).includes("^VIX")
   const mlFeatureGroupNote: Record<string, string | null> = {
     regime: hasVix ? null : "needs ^VIX in Exogenous",
-    fundamental: hasFundamentalSource ? null : "needs fundamental_data_source in the market config",
+    fundamental: hasFundamentalSource ? null : "needs a fundamentals source in the strategy set",
   }
   const toggleMlFeature = (feature: string) => {
     if (!mlFeatureCatalog) return
@@ -511,8 +548,8 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
             ? <>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <div style={pill}>{editedStrategies.length} strategies loaded</div>
-                  <button style={changeLinkBtn} onClick={() => document.getElementById("strategy-file-append")?.click()}>add files</button>
-                  <button style={changeLinkBtn} onClick={() => document.getElementById("strategy-file-input")?.click()}>replace</button>
+                  <button style={changeLinkBtn} onClick={() => document.getElementById("strategy-file-append")?.click()}>Add files</button>
+                  <button style={changeLinkBtn} onClick={() => document.getElementById("strategy-file-input")?.click()}>Replace</button>
                 </div>
                 {!loadInfo && <div style={labelStyle}>Built in the Strategy Lab, not loaded from a file.</div>}
                 {loadInfo && loadInfo.sources.length > 0 && (
@@ -537,8 +574,8 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                 )}
               </>
             : <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <button style={changeLinkBtn} onClick={startNewStrategySet}>build a new strategy</button>
-                <button style={changeLinkBtn} onClick={() => document.getElementById("strategy-file-input")?.click()}>load files…</button>
+                <button style={changeLinkBtn} onClick={startNewStrategySet}>New strategy set</button>
+                <button style={changeLinkBtn} onClick={() => document.getElementById("strategy-file-input")?.click()}>Load files…</button>
               </div>}
           {loadError && <div style={inlineError}>{loadError}</div>}
         </Section>
@@ -547,9 +584,9 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
           <input id="results-file-input" type="file" accept=".json" onChange={handleOpenResults} style={{ display: "none" }} />
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <button style={changeLinkBtn} onClick={() => document.getElementById("results-file-input")?.click()}>
-              open results file…
+              Open results…
             </button>
-            {resultsFile && <span style={{ fontSize: 10, color: "#8b949e" }} title={resultsFile}>{resultsFile}</span>}
+            {resultsFile && <span style={{ fontSize: "var(--fs-xs)", color: "var(--text-muted)" }} title={resultsFile}>{resultsFile}</span>}
           </div>
           {resultsError && <div style={inlineError}>{resultsError}</div>}
         </Section>
@@ -561,16 +598,37 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
             <Row label="End">
               <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} style={inputStyle} />
             </Row>
+            <Row label="Price source">
+              <select value={priceSource} onChange={(e) => setPriceSource(e.target.value as "yfinance" | "csv")} style={inputStyle}>
+                <option value="yfinance">yfinance</option>
+                <option value="csv">CSV file</option>
+              </select>
+            </Row>
+            {priceSource === "csv" && (
+              <Row label="CSV path" tooltip="Path on the machine running the backend. Dates in the first column, one column per ticker, including the benchmark. Choose CSV… fills this in for you.">
+                <input type="text" value={priceCsvPath} placeholder="D:/data/prices.csv"
+                  onChange={(e) => { setPriceCsvPath(e.target.value); setPriceCsvInfo(null) }} style={inputStyle} />
+              </Row>
+            )}
+            {priceSource === "csv" && (
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <input id="price-csv-input" type="file" accept=".csv,text/csv" onChange={handlePickPriceCsv} style={{ display: "none" }} />
+                <button style={changeLinkBtn} disabled={priceCsvUploading}
+                  onClick={() => document.getElementById("price-csv-input")?.click()}>
+                  {priceCsvUploading ? "Uploading…" : "Choose CSV…"}
+                </button>
+                {priceCsvInfo && <span style={{ fontSize: "var(--fs-xs)", color: "var(--text-muted)" }} title={priceCsvPath}>{priceCsvInfo}</span>}
+              </div>
+            )}
+            {priceSource === "csv" && priceCsvError && <div style={inlineError}>{priceCsvError}</div>}
             <Row label="Benchmark">
               <input type="text" value={benchmark} onChange={(e) => setBenchmark(e.target.value)} style={inputStyle} />
             </Row>            
-            <Row label="Txn Cost">
-              <input type="number" value={transactionCost} step={0.001}
-                onChange={(e) => setTransactionCost(Number(e.target.value))} style={inputStyle} />
+            <Row label="Trading cost" tooltip="Charged on traded value at each rebalance. 10 bps = 0.10%.">
+              <UnitInput value={transactionCost} onChange={setTransactionCost} scale={10000} unit="bps" step={1} />
             </Row>
-            <Row label="Risk Free Rate">
-              <input type="number" value={riskFreeRate} step={0.005}
-                onChange={(e) => setRiskFreeRate(Number(e.target.value))} style={inputStyle} />
+            <Row label="Risk-free rate" tooltip="Annual rate earned by cash and used for Sharpe.">
+              <UnitInput value={riskFreeRate} onChange={setRiskFreeRate} scale={100} unit="%" step={0.25} />
             </Row>            
           </Section>
 
@@ -591,10 +649,10 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
             disabled={loading}
             onClick={strategySet ? runExperiment : () => document.getElementById("strategy-file-input")?.click()}
           >
-            {loading ? `Running ${runCount} ${runCount === 1 ? "strategy" : "strategies"}…` : strategySet ? "Run Experiment" : "Load a Strategy Set"}
+            {loading ? `Running ${runCount} ${runCount === 1 ? "strategy" : "strategies"}…` : strategySet ? "Run experiment" : "Load a strategy set"}
           </button>
           {runProgress && <RunProgressPanel progress={runProgress} onStop={stopRun} />}
-          {runError && <div style={{ marginTop: 6, padding: "6px 10px", background: "#2d1215", border: "1px solid #f85149", borderRadius: 6, color: "#f85149", fontSize: 11 }}>{runError}</div>}
+          {runError && <div style={inlineError}>{friendlyError(runError)}</div>}
           <SaveNotice save={lastSave} />
 
           {quickStats && (
@@ -734,12 +792,12 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                         <button style={smallBtn} onClick={() => {
                           addUniverseTicker(newUniverseTicker)
                         }}>Add</button>
-                        <span style={{ fontSize: 10, color: "#8b949e" }}>
+                        <span style={{ fontSize: "var(--fs-xs)", color: "var(--text-muted)" }}>
                           {(currentStrategy.market_state_config?.investment_universe ?? []).length} selected
                         </span>
                       </div>
                       {newUniverseTickerError && (
-                        <div style={{ fontSize: 10, color: "#f85149", marginBottom: 4 }}>
+                        <div style={{ fontSize: "var(--fs-xs)", color: "var(--danger)", marginBottom: 4 }}>
                           {newUniverseTickerError}
                         </div>
                       )}
@@ -1205,7 +1263,7 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                     return (
                       <Section title="Fixed Weights">
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                          <span style={{ fontSize: 10, color: valid ? "#3fb950" : "#f85149" }}>
+                          <span style={{ fontSize: "var(--fs-xs)", color: valid ? "var(--success)" : "var(--danger)" }}>
                             Sum: {(total * 100).toFixed(1)}% {valid ? "✓" : "— must equal 100%"}
                           </span>
                           <div style={{ display: "flex", gap: 4 }}>
@@ -1305,7 +1363,7 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                           </div>
 
                           {Object.keys(entries).length === 0 ? (
-                            <div style={{ color: "#8b949e", fontSize: 12, marginTop: 6 }}>No entries</div>
+                            <div style={{ color: "var(--text-muted)", fontSize: "var(--fs-md)", marginTop: 6 }}>No entries</div>
                           ) : (
                             Object.entries(entries).map(([groupKey, bounds]) => (
                               <div key={groupKey} style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
@@ -1322,7 +1380,7 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                                   style={{ ...inputStyle, width: 90 }}
                                   onChange={(e) => updateConstraintBound(groupKey, 0, e.target.value)}
                                 />
-                                <span style={{ color: "#8b949e" }}>to</span>
+                                <span style={{ color: "var(--text-muted)" }}>to</span>
                                 <input
                                   type="number"
                                   step={0.01}
@@ -1347,10 +1405,10 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
 
           <hr style={divider} />
           <button style={loading ? loadButton : runButton} disabled={loading} onClick={runExperiment}>
-            {loading ? "Running…" : currentExperimentLabel ? `Run ${currentExperimentLabel}` : "Run Experiment"}
+            {loading ? "Running…" : currentExperimentLabel ? `Run ${currentExperimentLabel}` : "Run experiment"}
           </button>
           {runProgress && <RunProgressPanel progress={runProgress} onStop={stopRun} />}
-          {runError && <div style={{ marginTop: 6, padding: "6px 10px", background: "#2d1215", border: "1px solid #f85149", borderRadius: 6, color: "#f85149", fontSize: 11 }}>{runError}</div>}
+          {runError && <div style={inlineError}>{friendlyError(runError)}</div>}
           {persistRun && !loading && !lastSave && (
             <div style={savedNotice}>Results will be saved to {baseName(resultsDatabase)}</div>
           )}
@@ -1379,7 +1437,7 @@ function SaveNotice({ save }: { save: SaveStatus | null }) {
 }
 
 function StatCard({ label, name, value, positive, negative }: any) {
-  const valueColor = positive ? "#3fb950" : negative ? "#f85149" : "#e6edf3"
+  const valueColor = positive ? "var(--success)" : negative ? "var(--danger)" : "var(--text)"
   return (
     <div style={statCard}>
       <div style={statLabel}>{label}</div>
@@ -1404,89 +1462,116 @@ function Row({ label, tooltip, children }: any) {
     <div style={rowStyle}>
       <span style={rowLabel}>
         {label}
-        {tooltip && <span title={tooltip} style={{ marginLeft: 3, color: "#58a6ff", cursor: "help", fontSize: 11 }}>ⓘ</span>}
+        {tooltip && <span className="tip" data-tip={tooltip} aria-label={tooltip}>?</span>}
       </span>
       <div style={rowInput}>{children}</div>
     </div>
   )
 }
 
-function formatName(name: string) {
-  return name.replace("_portfolio", "").replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase())
+/** A number field shown in display units (bps, %) while the value stays a decimal.
+ *  Keeps its own text so partial input like "2." or "" isn't rewritten while typing. */
+function UnitInput({ value, onChange, scale, unit, step }: {
+  value: number; onChange: (v: number) => void; scale: number; unit: string; step: number
+}) {
+  const toText = (v: number) => String(Number((v * scale).toFixed(6)))
+  const [text, setText] = useState(() => toText(value))
+  useEffect(() => {
+    if (Number(text) / scale !== value) setText(toText(value))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value])
+  return (
+    <div style={unitWrap}>
+      <input type="number" inputMode="decimal" value={text} step={step} style={{ ...inputStyle, paddingRight: 36 }}
+        onChange={(e) => {
+          setText(e.target.value)
+          const n = Number(e.target.value)
+          if (e.target.value.trim() !== "" && Number.isFinite(n)) onChange(n / scale)
+        }}
+        onBlur={() => setText(toText(value))} />
+      <span style={unitSuffix}>{unit}</span>
+    </div>
+  )
 }
 
-const container: CSSProperties = { display: "flex", flexDirection: "column", gap: 10, height: "100%", overflowY: "auto" }
-const tabBar: CSSProperties = { display: "flex", borderBottom: "1px solid #2a2f3a", marginBottom: 2 }
-const baseTab: CSSProperties = { flex: 1, padding: "6px 0", background: "none", border: "none", cursor: "pointer", fontSize: 12, fontWeight: 600, letterSpacing: "0.3px" }
-const activeTab: CSSProperties = { ...baseTab, color: "#e6edf3", borderBottom: "2px solid #238636" }
-const inactiveTab: CSSProperties = { ...baseTab, color: "#8b949e", borderBottom: "2px solid transparent" }
-const sectionStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 4 }
-const sectionTitle: CSSProperties = { fontSize: 10, textTransform: "uppercase", color: "#8b949e", letterSpacing: "0.6px", margin: 0, marginBottom: 1 }
-const labelStyle: CSSProperties = { fontSize: 10, color: "#8b949e" }
-const inputStyle: CSSProperties = { background: "#161b22", border: "1px solid #30363d", borderRadius: 4, color: "#e6edf3", padding: "3px 6px", fontSize: 11, width: "100%", boxSizing: "border-box" }
-const pill: CSSProperties = { fontSize: 10, color: "#3fb950", background: "#0f2b14", border: "1px solid #238636", borderRadius: 20, padding: "1px 8px", display: "inline-block" }
-const runButton: CSSProperties = { padding: "8px 12px", background: "#238636", border: "none", color: "white", cursor: "pointer", borderRadius: 6, fontWeight: 600, fontSize: 12, width: "100%" }
-const divider: CSSProperties = { borderColor: "#2a2f3a", margin: "2px 0" }
-const quickStatsTitle: CSSProperties = { fontSize: 10, textTransform: "uppercase", letterSpacing: "0.6px", color: "#8b949e", fontWeight: 600 }
+function formatName(name: string) {
+  return formatStrategyName(name)
+}
+
+const container: CSSProperties = { display: "flex", flexDirection: "column", gap: 14, height: "100%", overflowY: "auto", padding: "0 16px 20px" }
+const tabBar: CSSProperties = { display: "flex", borderBottom: "1px solid var(--border-muted)", margin: "0 -16px 2px", padding: "0 16px", position: "sticky", top: 0, background: "var(--bg)", zIndex: 2 }
+const baseTab: CSSProperties = { flex: 1, padding: "10px 0 8px", background: "none", border: "none", cursor: "pointer", fontSize: "var(--fs-md)", fontWeight: 600, letterSpacing: "0.3px" }
+const activeTab: CSSProperties = { ...baseTab, color: "var(--text)", borderBottom: "2px solid var(--success-strong)" }
+const inactiveTab: CSSProperties = { ...baseTab, color: "var(--text-muted)", borderBottom: "2px solid transparent" }
+const sectionStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 6 }
+const sectionTitle: CSSProperties = { fontSize: "var(--fs-xs)", textTransform: "uppercase", color: "var(--text-muted)", letterSpacing: "0.6px", fontWeight: 600, margin: 0, marginBottom: 2 }
+const labelStyle: CSSProperties = { fontSize: "var(--fs-sm)", color: "var(--text-muted)" }
+const inputStyle: CSSProperties = { background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "var(--radius)", color: "var(--text)", padding: "5px 8px", fontSize: "var(--fs-sm)", width: "100%", boxSizing: "border-box", height: 28 }
+const pill: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--success)", background: "var(--success-bg)", border: "1px solid var(--success-strong)", borderRadius: 20, padding: "1px 8px", display: "inline-block" }
+const runButton: CSSProperties = button("primary", "lg", { width: "100%" })
+const divider: CSSProperties = { borderColor: "var(--border-muted)", margin: "2px 0" }
+const quickStatsTitle: CSSProperties = { fontSize: "var(--fs-xs)", textTransform: "uppercase", letterSpacing: "0.6px", color: "var(--text-muted)", fontWeight: 600 }
 const statsGrid: CSSProperties = { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }
-const statCard: CSSProperties = { background: "#0d1117", border: "1px solid #21262d", borderRadius: 6, padding: "6px 8px" }
-const statLabel: CSSProperties = { fontSize: 9, color: "#8b949e", textTransform: "uppercase", letterSpacing: "0.4px", marginBottom: 1 }
-const statValue: CSSProperties = { fontSize: 14, fontWeight: 700, lineHeight: 1.2 }
-const statName: CSSProperties = { fontSize: 9, color: "#8b949e", marginTop: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }
+const statCard: CSSProperties = { background: "var(--bg)", border: "1px solid var(--surface-2)", borderRadius: "var(--radius)", padding: "6px 8px" }
+const statLabel: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.4px", marginBottom: 1 }
+const statValue: CSSProperties = { fontSize: "var(--fs-lg)", fontWeight: 700, lineHeight: 1.2 }
+const statName: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--text-muted)", marginTop: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }
 const strategyNav: CSSProperties = { display: "flex", flexDirection: "column", gap: 3 }
-const strategyBtn: CSSProperties = { background: "none", border: "1px solid #30363d", borderRadius: 4, color: "#8b949e", padding: "4px 8px", fontSize: 11, cursor: "pointer", textAlign: "left" }
-const activeStrategyBtn: CSSProperties = { ...strategyBtn, background: "#161b22", border: "1px solid #388bfd", color: "#e6edf3" }
-const jsonEditor: CSSProperties = { background: "#0d1117", border: "1px solid #30363d", borderRadius: 4, color: "#e6edf3", padding: 8, fontSize: 11, fontFamily: "monospace", height: 320, resize: "vertical", width: "100%", boxSizing: "border-box" }
-const jsonToggleBtn: CSSProperties = { background: "none", border: "1px solid #30363d", borderRadius: 4, color: "#8b949e", padding: "4px 8px", fontSize: 11, cursor: "pointer", textAlign: "left" }
-const applyBtn: CSSProperties = { flex: 1, padding: "5px 0", background: "#238636", border: "none", borderRadius: 4, color: "white", fontSize: 11, cursor: "pointer" }
-const cancelBtn: CSSProperties = { flex: 1, padding: "5px 0", background: "#21262d", border: "1px solid #30363d", borderRadius: 4, color: "#e6edf3", fontSize: 11, cursor: "pointer" }
-const errorMsg: CSSProperties = { color: "#f85149", fontSize: 10, fontFamily: "monospace" }
-const emptyState: CSSProperties = { color: "#8b949e", fontSize: 12, lineHeight: 1.6 }
-const rowStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 6 }
-const rowLabel: CSSProperties = { fontSize: 10, color: "#8b949e", width: 68, flexShrink: 0 }
+const strategyBtn: CSSProperties = { background: "none", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", color: "var(--text-muted)", padding: "4px 8px", fontSize: "var(--fs-sm)", cursor: "pointer", textAlign: "left" }
+const activeStrategyBtn: CSSProperties = { ...strategyBtn, background: "var(--surface)", border: "1px solid var(--accent)", color: "var(--text)" }
+const jsonEditor: CSSProperties = { background: "var(--bg)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", color: "var(--text)", padding: 8, fontSize: "var(--fs-sm)", fontFamily: "monospace", height: 320, resize: "vertical", width: "100%", boxSizing: "border-box" }
+const jsonToggleBtn: CSSProperties = button("subtle", "sm", { justifyContent: "flex-start" })
+const applyBtn: CSSProperties = button("primary", "sm", { flex: 1 })
+const cancelBtn: CSSProperties = button("secondary", "sm", { flex: 1 })
+const errorMsg: CSSProperties = { color: "var(--danger)", fontSize: "var(--fs-sm)", lineHeight: 1.45 }
+const emptyState: CSSProperties = { color: "var(--text-muted)", fontSize: "var(--fs-md)", lineHeight: 1.6 }
+const rowStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 8 }
+const rowLabel: CSSProperties = { fontSize: "var(--fs-sm)", color: "var(--text-muted)", width: 104, flexShrink: 0, display: "flex", alignItems: "center" }
 const rowInput: CSSProperties = { flex: 1, minWidth: 0 }
 const blHeader: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 6 }
-const blLabel: CSSProperties = { fontSize: 10, color: "#8b949e", textTransform: "uppercase", letterSpacing: "0.4px" }
-const blAddBtn: CSSProperties = { background: "none", border: "1px solid #238636", borderRadius: 3, color: "#3fb950", fontSize: 10, cursor: "pointer", padding: "1px 6px" }
-const blRemoveBtn: CSSProperties = { background: "none", border: "1px solid #6e3535", borderRadius: 3, color: "#f85149", fontSize: 10, cursor: "pointer", padding: "1px 6px" }
-const blBlock: CSSProperties = { display: "flex", flexDirection: "column", gap: 4, paddingLeft: 8, borderLeft: "2px solid #21262d", marginTop: 4 }
+const blLabel: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.4px" }
+const blAddBtn: CSSProperties = button("secondary", "sm")
+const blRemoveBtn: CSSProperties = button("danger", "sm")
+const blBlock: CSSProperties = { display: "flex", flexDirection: "column", gap: 4, paddingLeft: 8, borderLeft: "2px solid var(--surface-2)", marginTop: 4 }
 const tickerGrid: CSSProperties = { display: "flex", flexWrap: "wrap", gap: 4 }
-const tickerChip: CSSProperties = { background: "none", border: "1px solid #30363d", borderRadius: 3, color: "#8b949e", fontSize: 10, cursor: "pointer", padding: "2px 5px" }
-const tickerChipActive: CSSProperties = { ...tickerChip, background: "#0f2b14", border: "1px solid #238636", color: "#3fb950" }
-const smallBtn: CSSProperties = { background: "none", border: "1px solid #30363d", borderRadius: 3, color: "#8b949e", fontSize: 10, cursor: "pointer", padding: "2px 6px" }
-const loadButton: CSSProperties = { padding: "8px 12px", background: "#1f6feb", border: "none", color: "white", cursor: "pointer", borderRadius: 6, fontWeight: 600, fontSize: 12, width: "100%" }
-const signalNote: CSSProperties = { fontSize: 10.5, color: "#8b949e", lineHeight: 1.5, padding: "2px 0" }
+const tickerChip: CSSProperties = { background: "none", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", color: "var(--text-muted)", fontSize: "var(--fs-xs)", cursor: "pointer", padding: "2px 5px" }
+const tickerChipActive: CSSProperties = { ...tickerChip, background: "var(--success-bg)", border: "1px solid var(--success-strong)", color: "var(--success)" }
+const smallBtn: CSSProperties = button("subtle", "sm")
+const loadButton: CSSProperties = button("primary", "lg", { width: "100%" })
+const signalNote: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--text-muted)", lineHeight: 1.5, padding: "2px 0" }
 const lockedValue: CSSProperties = {
   display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8,
-  padding: "3px 6px", fontSize: 11, color: "#e6edf3",
-  border: "1px solid #21262d", borderRadius: 4, background: "#0d1117",
+  padding: "3px 6px", fontSize: "var(--fs-sm)", color: "var(--text)",
+  border: "1px solid var(--surface-2)", borderRadius: "var(--radius-sm)", background: "var(--bg)",
 }
-const lockedHint: CSSProperties = { fontSize: 9.5, color: "#6e7681", textTransform: "uppercase", letterSpacing: "0.4px" }
+const lockedHint: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--text-faint)", textTransform: "uppercase", letterSpacing: "0.4px" }
 const sourceList: CSSProperties ={ listStyle: "none", margin: "6px 0 0", padding: 0, display: "flex", flexDirection: "column", gap: 2 }
-const sourceItem: CSSProperties = { display: "flex", justifyContent: "space-between", gap: 8, fontSize: 10.5, color: "#8b949e" }
+const sourceItem: CSSProperties = { display: "flex", justifyContent: "space-between", gap: 8, fontSize: "var(--fs-xs)", color: "var(--text-muted)" }
 const sourceName: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }
-const sourceCount: CSSProperties = { fontVariantNumeric: "tabular-nums", color: "#6e7681", flexShrink: 0 }
-const warnBox: CSSProperties = { marginTop: 6, fontSize: 10.5, color: "#d29922" }
+const sourceCount: CSSProperties = { fontVariantNumeric: "tabular-nums", color: "var(--text-faint)", flexShrink: 0 }
+const warnBox: CSSProperties = { marginTop: 6, fontSize: "var(--fs-xs)", color: "var(--warning)" }
 const warnSummary: CSSProperties = { cursor: "pointer", userSelect: "none" }
-const warnList: CSSProperties = { margin: "4px 0 0", paddingLeft: 16, color: "#8b949e", lineHeight: 1.5 }
-const inlineError: CSSProperties = { marginTop: 6, padding: "6px 10px", background: "#2d1215", border: "1px solid #f85149", borderRadius: 6, color: "#f85149", fontSize: 11, lineHeight: 1.45 }
-const savedNotice: CSSProperties = { display: "flex", alignItems: "center", gap: 6, marginTop: 6, fontSize: 11, color: "#8b949e" }
-const savedDot: CSSProperties = { width: 6, height: 6, borderRadius: "50%", background: "#3fb950", flexShrink: 0 }
-const changeLinkBtn: CSSProperties ={ background: "none", border: "none", color: "#8b949e", fontSize: 10, cursor: "pointer", padding: 0, textDecoration: "underline" }
+const warnList: CSSProperties = { margin: "4px 0 0", paddingLeft: 16, color: "var(--text-muted)", lineHeight: 1.5 }
+const inlineError: CSSProperties = { marginTop: 6, padding: "6px 10px", background: "var(--danger-bg)", border: "1px solid var(--danger)", borderRadius: "var(--radius)", color: "var(--danger)", fontSize: "var(--fs-sm)", lineHeight: 1.45 }
+const savedNotice: CSSProperties = { display: "flex", alignItems: "center", gap: 6, marginTop: 6, fontSize: "var(--fs-sm)", color: "var(--text-muted)" }
+const savedDot: CSSProperties = { width: 6, height: 6, borderRadius: "50%", background: "var(--success)", flexShrink: 0 }
+const changeLinkBtn: CSSProperties = button("secondary", "sm")
 const addStrategyBtn: CSSProperties = {
-  background: "none", border: "1px dashed #30363d", borderRadius: 4,
-  color: "#8b949e", padding: "4px 8px", fontSize: 11, cursor: "pointer",
+  background: "none", border: "1px dashed var(--border)", borderRadius: "var(--radius-sm)",
+  color: "var(--text-muted)", padding: "4px 8px", fontSize: "var(--fs-sm)", cursor: "pointer",
   textAlign: "left", marginTop: 2
 }
 const newBadge: CSSProperties = {
-  fontSize: 9, color: "#3fb950", border: "1px solid #238636",
-  borderRadius: 3, padding: "0 4px", marginLeft: 6
+  fontSize: "var(--fs-xs)", color: "var(--success)", border: "1px solid var(--success-strong)",
+  borderRadius: "var(--radius-sm)", padding: "0 4px", marginLeft: 6
 }
 const pinnedBadge: CSSProperties = {
-  fontSize: 9, color: "#58a6ff", border: "1px solid #1f6feb",
-  borderRadius: 3, padding: "0 4px", marginLeft: 6
+  fontSize: "var(--fs-xs)", color: "var(--link)", border: "1px solid var(--accent-strong)",
+  borderRadius: "var(--radius-sm)", padding: "0 4px", marginLeft: 6
 }
-const removeStrategyBtn: CSSProperties = {
-  background: "none", border: "1px solid #30363d", borderRadius: 4,
-  color: "#8b949e", fontSize: 10, cursor: "pointer", padding: "2px 6px"
+const removeStrategyBtn: CSSProperties = button("subtle", "sm")
+const unitWrap: CSSProperties = { position: "relative" }
+const unitSuffix: CSSProperties = {
+  position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)",
+  fontSize: "var(--fs-xs)", color: "var(--text-muted)", pointerEvents: "none",
 }

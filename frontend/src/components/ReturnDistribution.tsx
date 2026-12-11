@@ -9,6 +9,7 @@ import { histogram, qqPoints, standardize } from "../utils/distribution"
 import type { HistogramBin, QQPoint } from "../utils/distribution"
 import { periodReturns } from "../utils/periodReturns"
 import type { RunWithSeries } from "../utils/periodReturns"
+import { formatStrategyName } from "../utils/strategyName"
 
 /**
  * Return distribution for the selected run:
@@ -65,7 +66,7 @@ export default function ReturnDistribution({ run, color }: Props) {
     <section style={container}>
       <div style={headerBar}>
         <span style={headerLabel}>Return Distribution</span>
-        <span style={{ ...headerStrategy, ...MONO }}>{(run.strategy_name ?? "").replace(/_/g, " ")}</span>
+        <span style={headerStrategy}>{formatStrategyName(run.strategy_name)}</span>
       </div>
       <div style={body}>
         <QQCard points={qq} color={color ?? COLOR.fallbackSeries} returnByDate={returnByDate}
@@ -366,7 +367,7 @@ function RiskSlider({ label, value, min, max, color, onChange, onReset }: {
         <span>{label}</span>
         <span style={{ ...MONO, color: COLOR.inkPrimary }}>
           {pct(value)}
-          {onReset && <button onClick={e => { e.preventDefault(); onReset() }} style={resetBtn}>reset</button>}
+          {onReset && <button onClick={e => { e.preventDefault(); onReset() }} style={resetBtn}>Reset</button>}
         </span>
       </div>
       <input type="range" min={min} max={max} step={0.005} value={value}
@@ -459,10 +460,10 @@ function LegendKey({ swatch, label }: { swatch: React.ReactNode; label: string }
 /* ---------------- styles ---------------- */
 
 const container: CSSProperties = {
-  background: COLOR.surface, borderRadius: 8, border: "1px solid #2a2f3a", overflow: "hidden", marginTop: 16,
+  background: COLOR.surface, borderRadius: "var(--radius)", border: "1px solid var(--border-muted)", overflow: "hidden", marginTop: 16,
 }
 const headerBar: CSSProperties = {
-  background: "#0d1117", borderBottom: "1px solid #2a2f3a", padding: "10px 16px",
+  background: "var(--bg)", borderBottom: "1px solid var(--border-muted)", padding: "10px 16px",
   display: "flex", alignItems: "center", justifyContent: "space-between",
 }
 const headerLabel: CSSProperties = { fontSize: 12, fontWeight: 600, color: COLOR.inkPrimary, letterSpacing: "0.3px" }
@@ -470,7 +471,7 @@ const headerStrategy: CSSProperties = { fontSize: 11, color: COLOR.inkSecondary 
 const body: CSSProperties = {
   display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(440px, 1fr))", gap: 12, padding: "14px 16px",
 }
-const card: CSSProperties = { border: "1px solid #21262d", borderRadius: 6, padding: "12px 14px", minWidth: 0 }
+const card: CSSProperties = { border: "1px solid var(--surface-2)", borderRadius: "var(--radius)", padding: "12px 14px", minWidth: 0 }
 const cardHead: CSSProperties = {
   display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 6,
 }
@@ -485,7 +486,7 @@ const square: CSSProperties = { width: 8, height: 8, borderRadius: 2, flexShrink
 const dashSwatch: CSSProperties = { width: 14, borderTop: `2px dashed ${COLOR.reference}`, flexShrink: 0 }
 
 const tooltip: CSSProperties = {
-  background: "#0d1117", border: "1px solid #30363d", borderRadius: 6, padding: "8px 10px",
+  background: "var(--bg)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "8px 10px",
   boxShadow: "0 4px 16px rgba(0,0,0,0.5)", minWidth: 140,
 }
 const tooltipTitle: CSSProperties = { fontSize: 11, fontWeight: 600, color: COLOR.inkPrimary, marginBottom: 4 }
@@ -495,13 +496,13 @@ const tooltipRow: CSSProperties = {
 
 const riskStats: CSSProperties = { display: "flex", gap: 20, flexWrap: "wrap", margin: "2px 0 8px" }
 const riskControls: CSSProperties = { display: "flex", gap: 16, alignItems: "flex-end", flexWrap: "wrap", marginTop: 4 }
-const tabs: CSSProperties = { display: "flex", gap: 2, background: "#0d1117", padding: 3, borderRadius: 6, border: "1px solid #21262d" }
+const tabs: CSSProperties = { display: "flex", gap: 2, background: "var(--bg)", padding: 3, borderRadius: "var(--radius)", border: "1px solid var(--surface-2)" }
 const tab: CSSProperties = {
   border: "none", background: "transparent", color: COLOR.inkSecondary, fontSize: 10.5,
-  padding: "4px 10px", borderRadius: 4, cursor: "pointer",
+  padding: "4px 10px", borderRadius: "var(--radius-sm)", cursor: "pointer",
 }
 const tabOn: CSSProperties = { color: "#ffffff" }
 const resetBtn: CSSProperties = {
-  marginLeft: 6, background: "none", border: "1px solid #30363d", color: COLOR.inkSecondary,
-  borderRadius: 3, fontSize: 9.5, padding: "0 4px", cursor: "pointer",
+  marginLeft: 6, background: "none", border: "1px solid var(--border)", color: COLOR.inkSecondary,
+  borderRadius: "var(--radius-sm)", fontSize: 9.5, padding: "0 4px", cursor: "pointer",
 }

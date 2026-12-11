@@ -64,8 +64,8 @@ const drawer: CSSProperties = {
   bottom: 0,
   width: 420,
   maxWidth: "calc(100vw - 56px)",
-  background: "#0d1117",
-  borderRight: "1px solid #2a2f3a",
+  background: "var(--bg)",
+  borderRight: "1px solid var(--border-muted)",
   zIndex: 50,
   display: "flex",
   flexDirection: "column",
@@ -76,21 +76,21 @@ const drawerHeader: CSSProperties = {
   alignItems: "center",
   justifyContent: "space-between",
   padding: "12px 16px",
-  borderBottom: "1px solid #2a2f3a",
+  borderBottom: "1px solid var(--border-muted)",
   flexShrink: 0,
 }
 const drawerTitle: CSSProperties = {
-  fontSize: 13,
+  fontSize: "var(--fs-lg)",
   fontWeight: 600,
-  color: "#e6edf3",
+  color: "var(--text)",
   letterSpacing: "0.3px",
 }
 const closeBtn: CSSProperties = {
   background: "none",
   border: "none",
-  color: "#8b949e",
+  color: "var(--text-muted)",
   cursor: "pointer",
-  fontSize: 14,
+  fontSize: "var(--fs-lg)",
   padding: 4,
 }
 const drawerBody: CSSProperties = {

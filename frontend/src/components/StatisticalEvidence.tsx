@@ -6,6 +6,7 @@ import {
 } from "recharts"
 import { deserializeToArray, getCachedIcSeries, getEffectiveSummary } from "../utils/metricsUtils"
 import type { DateWindow } from "../utils/metricsUtils"
+import { formatStrategyName } from "../utils/strategyName"
 
 /**
  * Statistical Evidence — the section that turns a backtest viewer into a
@@ -112,7 +113,7 @@ function SectionHeader({ strategy }: { strategy?: string }) {
   return (
     <div style={headerBar}>
       <span style={headerLabel}>Statistical Evidence</span>
-      {strategy && <span style={{ ...headerStrategy, ...MONO }}>{formatName(strategy)}</span>}
+      {strategy && <span style={headerStrategy}>{formatName(strategy)}</span>}
     </div>
   )
 }
@@ -217,7 +218,7 @@ function FactorRegression({ reg }: { reg: any }) {
             </thead>
             <tbody>
               <tr style={alphaRow}>
-                <td style={{ ...regTd, textAlign: "left", fontWeight: 600, color: "#e6edf3" }}>α (intercept)</td>
+                <td style={{ ...regTd, textAlign: "left", fontWeight: 600, color: "var(--text)" }}>α (intercept)</td>
                 <td style={{ ...regTd, ...MONO }}>{perPeriodBp != null ? perPeriodBp.toFixed(2) + " bp" : "—"}</td>
                 <td style={{ ...regTd, ...MONO }}>{alpha.t_stat != null ? alpha.t_stat.toFixed(2) : "—"}</td>
                 <td style={{ ...regTd, ...MONO }}>{alpha.p_value != null ? stars(alpha.p_value) : ""}</td>
@@ -298,7 +299,7 @@ function BootstrapInterval({ bs, dsr }: { bs: any; dsr: any }) {
           left: `${pct(lo)}%`,
           width: `${pct(hi) - pct(lo)}%`,
           background: ciCrossesZero ? "rgba(210,153,34,0.25)" : "rgba(63,185,80,0.25)",
-          borderColor: ciCrossesZero ? "#d29922" : "#3fb950",
+          borderColor: ciCrossesZero ? "var(--warning)" : "var(--success)",
         }} />
         <div style={{ ...pointMarker, left: `${pct(pt)}%` }} title={`Point estimate ${pt.toFixed(2)}`} />
         {dsr?.dsr != null && (
@@ -308,7 +309,7 @@ function BootstrapInterval({ bs, dsr }: { bs: any; dsr: any }) {
 
       <div style={{ ...intervalLabels, ...MONO }}>
         <span>{lo.toFixed(2)}</span>
-        <span style={{ color: "#e6edf3" }}>{pt.toFixed(2)}</span>
+        <span style={{ color: "var(--text)" }}>{pt.toFixed(2)}</span>
         <span>{hi.toFixed(2)}</span>
       </div>
 
@@ -342,7 +343,7 @@ function RollingAlpha({ data, annualized = false }: { data: any[]; annualized?: 
             if (!active || !payload?.length) return null
             return (
               <div style={tooltipBox}>
-                <div style={{ color: "#8b949e" }}>{label}</div>
+                <div style={{ color: "var(--text-muted)" }}>{label}</div>
                 <div style={MONO}>{fmtValue(payload[0].value)}</div>
               </div>
             )
@@ -384,7 +385,7 @@ function IcPanel({ run }: { run: any }) {
             if (!active || !payload?.length) return null
             return (
               <div style={tooltipBox}>
-                <div style={{ color: "#8b949e" }}>{label}</div>
+                <div style={{ color: "var(--text-muted)" }}>{label}</div>
                 <div style={MONO}>IC {payload[0].value.toFixed(4)}</div>
               </div>
             )
@@ -418,139 +419,139 @@ function EmptyCard({ title, line }: { title: string; line: string }) {
 /* ================= helpers & styles ================= */
 
 function formatName(name: string) {
-  return name.replace("_portfolio", "").replace(/_/g, " ")
+  return formatStrategyName(name)
 }
 
 const container: CSSProperties = {
-  background: "#161b22",
-  borderRadius: 8,
-  border: "1px solid #2a2f3a",
+  background: "var(--surface)",
+  borderRadius: "var(--radius)",
+  border: "1px solid var(--border-muted)",
   overflow: "hidden",
   marginTop: 16,
 }
 const headerBar: CSSProperties = {
-  background: "#0d1117",
-  borderBottom: "1px solid #2a2f3a",
+  background: "var(--bg)",
+  borderBottom: "1px solid var(--border-muted)",
   padding: "10px 16px",
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
 }
 const headerLabel: CSSProperties = {
-  fontSize: 12, fontWeight: 600, color: "#e6edf3", letterSpacing: "0.3px",
+  fontSize: 12, fontWeight: 600, color: "var(--text)", letterSpacing: "0.3px",
 }
-const headerStrategy: CSSProperties = { fontSize: 11, color: "#8b949e" }
+const headerStrategy: CSSProperties = { fontSize: 11, color: "var(--text-muted)" }
 
-const tier: CSSProperties = { padding: "14px 16px", borderBottom: "1px solid #21262d" }
+const tier: CSSProperties = { padding: "14px 16px", borderBottom: "1px solid var(--surface-2)" }
 const tierEyebrow: CSSProperties = {
   display: "flex", alignItems: "baseline", gap: 8, marginBottom: 10,
 }
 const tierNum: CSSProperties = {
-  fontSize: 10, color: "#484f58", border: "1px solid #2a2f3a",
-  borderRadius: 3, padding: "0 5px", lineHeight: "16px",
+  fontSize: 10, color: "var(--text-disabled)", border: "1px solid var(--border-muted)",
+  borderRadius: "var(--radius-sm)", padding: "0 5px", lineHeight: "16px",
   fontFamily: "ui-monospace, monospace",
 }
 const tierName: CSSProperties = {
-  fontSize: 11, fontWeight: 600, color: "#e6edf3",
+  fontSize: 11, fontWeight: 600, color: "var(--text)",
   textTransform: "uppercase", letterSpacing: "0.8px",
 }
-const tierQuestion: CSSProperties = { fontSize: 11, color: "#8b949e", fontStyle: "italic" }
+const tierQuestion: CSSProperties = { fontSize: 11, color: "var(--text-muted)", fontStyle: "italic" }
 
 const strip: CSSProperties = {
-  display: "flex", border: "1px solid #21262d", borderRadius: 6, overflow: "hidden",
+  display: "flex", border: "1px solid var(--surface-2)", borderRadius: "var(--radius)", overflow: "hidden",
 }
 const stripCell: CSSProperties = {
-  flex: 1, padding: "8px 12px", borderRight: "1px solid #21262d", minWidth: 0,
+  flex: 1, padding: "8px 12px", borderRight: "1px solid var(--surface-2)", minWidth: 0,
 }
-const stripLabel: CSSProperties = { fontSize: 10, color: "#8b949e", marginBottom: 2 }
-const stripValue: CSSProperties = { fontSize: 15, color: "#e6edf3", textAlign: "right" }
-const stripNote: CSSProperties = { fontSize: 10, color: "#484f58", lineHeight: 1.4 }
+const stripLabel: CSSProperties = { fontSize: 10, color: "var(--text-muted)", marginBottom: 2 }
+const stripValue: CSSProperties = { fontSize: 15, color: "var(--text)", textAlign: "right" }
+const stripNote: CSSProperties = { fontSize: 10, color: "var(--text-disabled)", lineHeight: 1.4 }
 
 const regGrid: CSSProperties = {
   display: "grid", gridTemplateColumns: "minmax(300px, 1.2fr) minmax(240px, 1fr)", gap: 16,
 }
 const regTableWrap: CSSProperties = { minWidth: 0 }
 const regMeta: CSSProperties = {
-  display: "flex", gap: 14, fontSize: 10, color: "#8b949e", marginBottom: 6,
+  display: "flex", gap: 14, fontSize: 10, color: "var(--text-muted)", marginBottom: 6,
 }
 const regTable: CSSProperties = { width: "100%", borderCollapse: "collapse", fontSize: 12 }
 const regTh: CSSProperties = {
-  textAlign: "right", padding: "5px 8px", color: "#8b949e", fontWeight: 500,
+  textAlign: "right", padding: "5px 8px", color: "var(--text-muted)", fontWeight: 500,
   fontSize: 10, textTransform: "uppercase", letterSpacing: "0.5px",
-  borderBottom: "1px solid #2a2f3a",
+  borderBottom: "1px solid var(--border-muted)",
 }
 const regTd: CSSProperties = {
-  textAlign: "right", padding: "5px 8px", color: "#c9d1d9",
-  borderBottom: "1px solid #21262d",
+  textAlign: "right", padding: "5px 8px", color: "var(--text-2)",
+  borderBottom: "1px solid var(--surface-2)",
 }
 const alphaRow: CSSProperties = { background: "rgba(56,139,253,0.06)" }
-const sigLegend: CSSProperties = { fontSize: 9, color: "#484f58", marginTop: 6 }
+const sigLegend: CSSProperties = { fontSize: 9, color: "var(--text-disabled)", marginTop: 6 }
 
 const loadingsWrap: CSSProperties = { minWidth: 0 }
 const cardTitle: CSSProperties = {
-  fontSize: 11, fontWeight: 600, color: "#e6edf3", marginBottom: 8,
+  fontSize: 11, fontWeight: 600, color: "var(--text)", marginBottom: 8,
 }
-const cardTitleMeta: CSSProperties = { fontWeight: 400, color: "#8b949e", fontSize: 10 }
+const cardTitleMeta: CSSProperties = { fontWeight: 400, color: "var(--text-muted)", fontSize: 10 }
 
 const verdictBox: CSSProperties = {
   marginTop: 14,
   padding: "10px 14px",
-  background: "#0d1117",
-  borderRadius: 6,
+  background: "var(--bg)",
+  borderRadius: "var(--radius)",
   borderLeft: "3px solid",
   fontSize: 12.5,
   lineHeight: 1.5,
 }
-const verdictText: CSSProperties = { color: "#c9d1d9" }
+const verdictText: CSSProperties = { color: "var(--text-2)" }
 
 const robustGrid: CSSProperties = {
   display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 12,
 }
 const card: CSSProperties = {
-  border: "1px solid #21262d", borderRadius: 6, padding: "12px 14px", minWidth: 0,
+  border: "1px solid var(--surface-2)", borderRadius: "var(--radius)", padding: "12px 14px", minWidth: 0,
 }
-const cardFoot: CSSProperties = { fontSize: 10, color: "#8b949e", marginTop: 8, lineHeight: 1.5 }
+const cardFoot: CSSProperties = { fontSize: 10, color: "var(--text-muted)", marginTop: 8, lineHeight: 1.5 }
 
 const intervalTrackWrap: CSSProperties = {
   position: "relative", height: 28, margin: "18px 6px 4px",
 }
 const intervalTrack: CSSProperties = {
   position: "absolute", top: "50%", left: 0, right: 0, height: 2,
-  background: "#21262d", transform: "translateY(-50%)",
+  background: "var(--surface-2)", transform: "translateY(-50%)",
 }
 const ciBand: CSSProperties = {
   position: "absolute", top: "50%", height: 12, transform: "translateY(-50%)",
-  border: "1px solid", borderRadius: 3,
+  border: "1px solid", borderRadius: "var(--radius-sm)",
 }
 const pointMarker: CSSProperties = {
   position: "absolute", top: "50%", width: 8, height: 8,
-  background: "#e6edf3", borderRadius: "50%",
+  background: "var(--text)", borderRadius: "50%",
   transform: "translate(-50%, -50%)", zIndex: 2,
 }
 const dsrMarker: CSSProperties = {
   position: "absolute", top: "50%", width: 8, height: 8,
-  background: "#0d1117", border: "1.5px solid #e6edf3", borderRadius: "50%",
+  background: "var(--bg)", border: "1.5px solid var(--text)", borderRadius: "50%",
   transform: "translate(-50%, -50%)", zIndex: 2,
 }
 const zeroTick: CSSProperties = {
-  position: "absolute", top: 2, bottom: 2, width: 1, background: "#f85149",
+  position: "absolute", top: 2, bottom: 2, width: 1, background: "var(--danger)",
   opacity: 0.5,
 }
 const intervalLabels: CSSProperties = {
-  display: "flex", justifyContent: "space-between", fontSize: 10, color: "#8b949e",
+  display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--text-muted)",
   padding: "0 2px",
 }
 
 const emptyBox: CSSProperties = {
   padding: "18px 14px",
   fontSize: 11.5,
-  color: "#8b949e",
+  color: "var(--text-muted)",
   lineHeight: 1.6,
-  background: "#0d1117",
-  border: "1px dashed #2a2f3a",
-  borderRadius: 6,
+  background: "var(--bg)",
+  border: "1px dashed var(--border-muted)",
+  borderRadius: "var(--radius)",
 }
 const tooltipBox: CSSProperties = {
-  background: "#161b22", border: "1px solid #2a2f3a",
-  padding: "6px 10px", fontSize: 11, borderRadius: 6, color: "#e6edf3",
+  background: "var(--surface)", border: "1px solid var(--border-muted)",
+  padding: "6px 10px", fontSize: 11, borderRadius: "var(--radius)", color: "var(--text)",
 }

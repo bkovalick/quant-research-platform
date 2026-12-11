@@ -7,6 +7,7 @@ import {
 } from "recharts"
 import { getEffectiveSummary } from "../utils/metricsUtils"
 import type { DateWindow } from "../utils/metricsUtils"
+import { formatStrategyName } from "../utils/strategyName"
 
 type AnalysisTab = "risk" | "tail" | "drawdown" | "trade_quality"
 
@@ -54,7 +55,7 @@ function MetricTooltip({ label, children }: { label: string; children: React.Rea
       {children}
       {pos && tip && (
         <div style={{ ...tooltipBox, top: pos.y + 12, left: Math.min(pos.x + 8, window.innerWidth - 250) }}>
-          <strong style={{ display: "block", marginBottom: 4, color: "#e6edf3" }}>{label}</strong>
+          <strong style={{ display: "block", marginBottom: 4, color: "var(--text)" }}>{label}</strong>
           {tip}
         </div>
       )}
@@ -103,7 +104,7 @@ export default function AnalysisPanel({ runs, dateWindow }: Props) {
       {dateWindow && (
         <div style={windowBar}>
           Showing windowed metrics · {formatDate(dateWindow.start)} – {formatDate(dateWindow.end)}
-          {" "}· <em style={{ color: "#8b949e" }}>Alpha &amp; Tracking Error unavailable in window mode</em>
+          {" "}· <em style={{ color: "var(--text-muted)" }}>Alpha &amp; Tracking Error unavailable in window mode</em>
         </div>
       )}
       <div style={body}>
@@ -191,7 +192,7 @@ function RiskProfile({ runs }: any) {
         {runs.map((run: any, i: number) => (
           <div key={run.run_id} style={legendItem}>
             <span style={{ ...colorDot, backgroundColor: COLORS[i % COLORS.length] }} />
-            <span style={{ fontSize: 11, color: "#8b949e" }}>{formatName(run.strategy_name)}</span>
+            <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{formatName(run.strategy_name)}</span>
           </div>
         ))}
       </div>
@@ -375,8 +376,8 @@ function TradeQualityView({ runs }: any) {
                   {formatName(run.strategy_name)}
                 </td>
                 <td style={rightCell}>{fmt(s.turnover, "num")}</td>
-                <td style={{ ...rightCell, color: "#3fb950" }}>{fmt(s.win_rate, "pct")}</td>
-                <td style={{ ...rightCell, color: "#f85149" }}>{fmt(s.loss_rate, "pct")}</td>
+                <td style={{ ...rightCell, color: "var(--success)" }}>{fmt(s.win_rate, "pct")}</td>
+                <td style={{ ...rightCell, color: "var(--danger)" }}>{fmt(s.loss_rate, "pct")}</td>
                 <td style={rightCell}>{fmt(s.average_win, "num")}</td>
                 <td style={rightCell}>{fmt(s.average_loss, "num")}</td>
               </tr>
@@ -463,7 +464,7 @@ function fmt(v: number | null | undefined, type: "pct" | "num") {
 }
 
 function formatName(name: string) {
-  return name.replace("_portfolio", "").replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase())
+  return formatStrategyName(name)
 }
 
 function formatDate(d: string): string {
@@ -472,34 +473,34 @@ function formatDate(d: string): string {
 
 /* ── Styles ── */
 const panel: CSSProperties = {
-  background: "#161b22", border: "1px solid #2a2f3a",
-  borderRadius: 8, overflow: "visible", marginTop: 16,
+  background: "var(--surface)", border: "1px solid var(--border-muted)",
+  borderRadius: "var(--radius)", overflow: "visible", marginTop: 16,
 }
 const tabStrip: CSSProperties = {
-  display: "flex", borderBottom: "1px solid #2a2f3a", background: "#0d1117"
+  display: "flex", borderBottom: "1px solid var(--border-muted)", background: "var(--bg)"
 }
 const baseTab: CSSProperties = {
   flex: 1, padding: "10px 0", background: "none", border: "none",
   borderBottom: "2px solid transparent", cursor: "pointer",
-  fontSize: 12, fontWeight: 600, letterSpacing: "0.3px", color: "#8b949e"
+  fontSize: 12, fontWeight: 600, letterSpacing: "0.3px", color: "var(--text-muted)"
 }
-const activeTab: CSSProperties = { ...baseTab, color: "#e6edf3", borderBottom: "2px solid #238636" }
+const activeTab: CSSProperties = { ...baseTab, color: "var(--text)", borderBottom: "2px solid var(--success-strong)" }
 const inactiveTab: CSSProperties = baseTab
 const windowBar: CSSProperties = {
-  padding: "5px 16px", fontSize: 10, color: "#388bfd",
-  background: "#0d1117", borderBottom: "1px solid #21262d"
+  padding: "5px 16px", fontSize: 10, color: "var(--accent)",
+  background: "var(--bg)", borderBottom: "1px solid var(--surface-2)"
 }
 const body: CSSProperties = { padding: 16 }
 const tabBody: CSSProperties = { display: "flex", flexDirection: "column", gap: 0 }
 const sectionTitleStyle: CSSProperties = {
   fontSize: 12, textTransform: "uppercase", letterSpacing: "0.6px",
-  color: "#8b949e", margin: "0 0 10px 0", fontWeight: 600
+  color: "var(--text-muted)", margin: "0 0 10px 0", fontWeight: 600
 }
 const table: CSSProperties = { width: "100%", borderCollapse: "collapse" }
-const headerRow: CSSProperties = { borderBottom: "1px solid #2a2f3a" }
-const leftHeader: CSSProperties = { padding: "8px 10px", textAlign: "left", fontSize: 12, fontWeight: 600, color: "#8b949e" }
-const rightHeader: CSSProperties = { padding: "8px 10px", textAlign: "right", fontSize: 12, fontWeight: 600, color: "#8b949e", cursor: "default" }
-const row: CSSProperties = { borderBottom: "1px solid #21262d" }
+const headerRow: CSSProperties = { borderBottom: "1px solid var(--border-muted)" }
+const leftHeader: CSSProperties = { padding: "8px 10px", textAlign: "left", fontSize: 12, fontWeight: 600, color: "var(--text-muted)" }
+const rightHeader: CSSProperties = { padding: "8px 10px", textAlign: "right", fontSize: 12, fontWeight: 600, color: "var(--text-muted)", cursor: "default" }
+const row: CSSProperties = { borderBottom: "1px solid var(--surface-2)" }
 const leftCell: CSSProperties = { padding: "8px 10px", textAlign: "left", fontSize: 12, display: "flex", alignItems: "center", gap: 6 }
 const rightCell: CSSProperties = { padding: "8px 10px", textAlign: "right", fontSize: 12 }
 const rightCellRed = (v: number | null | undefined): CSSProperties => ({
@@ -508,18 +509,18 @@ const rightCellRed = (v: number | null | undefined): CSSProperties => ({
 const colorDot: CSSProperties = { display: "inline-block", width: 8, height: 8, borderRadius: "50%", flexShrink: 0 }
 const legend: CSSProperties = { display: "flex", flexWrap: "wrap", gap: "6px 16px", marginTop: 8, justifyContent: "center" }
 const legendItem: CSSProperties = { display: "flex", alignItems: "center", gap: 5 }
-const chartNote: CSSProperties = { fontSize: 11, color: "#8b949e", margin: "0 0 12px 0", fontStyle: "italic" }
+const chartNote: CSSProperties = { fontSize: 11, color: "var(--text-muted)", margin: "0 0 12px 0", fontStyle: "italic" }
 const tooltipLabel: CSSProperties = { cursor: "help" }
 const dotStyle: CSSProperties = {
   display: "inline-flex", alignItems: "center", justifyContent: "center",
-  width: 12, height: 12, borderRadius: "50%", background: "#30363d",
-  color: "#8b949e", fontSize: 9, fontWeight: 700, marginLeft: 3, verticalAlign: "middle"
+  width: 12, height: 12, borderRadius: "50%", background: "var(--border)",
+  color: "var(--text-muted)", fontSize: 9, fontWeight: 700, marginLeft: 3, verticalAlign: "middle"
 }
 const tooltipBox: CSSProperties = {
   position: "fixed", top: "auto", left: "auto",
-  width: 230, background: "#161b22", border: "1px solid #30363d",
-  borderRadius: 6, padding: "10px 12px", fontSize: 12,
-  color: "#8b949e", lineHeight: 1.5, zIndex: 9999,
+  width: 230, background: "var(--surface)", border: "1px solid var(--border)",
+  borderRadius: "var(--radius)", padding: "10px 12px", fontSize: 12,
+  color: "var(--text-muted)", lineHeight: 1.5, zIndex: 9999,
   boxShadow: "0 4px 16px rgba(0,0,0,0.5)", pointerEvents: "none",
   textAlign: "left", fontWeight: 400
 }

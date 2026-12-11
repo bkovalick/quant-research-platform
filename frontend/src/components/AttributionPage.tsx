@@ -4,6 +4,7 @@ import {
   ResponsiveContainer, LineChart, Line, XAxis, YAxis, ReferenceLine,
   BarChart, Bar, Cell, Tooltip, Legend,
 } from "recharts"
+import { formatStrategyName } from "../utils/strategyName"
 
 /**
  * Performance Attribution — where the return came from, over time.
@@ -135,7 +136,7 @@ export default function AttributionPage({ runs, selectedRun, onSelectRun }: Prop
                 if (!active || !payload?.length) return null
                 return (
                   <div style={tooltipBox}>
-                    <div style={{ color: "#8b949e", marginBottom: 4 }}>{label}</div>
+                    <div style={{ color: "var(--text-muted)", marginBottom: 4 }}>{label}</div>
                     {payload.map((e: any) => (
                       <div key={e.dataKey} style={{ color: e.stroke, ...MONO }}>
                         {e.dataKey}: {e.value?.toFixed(3)}
@@ -163,7 +164,7 @@ export default function AttributionPage({ runs, selectedRun, onSelectRun }: Prop
 }
 
 function formatName(name: string) {
-  return name.replace("_portfolio", "").replace(/_/g, " ")
+  return formatStrategyName(name)
 }
 
 // const page: CSSProperties = { padding: "20px 24px", maxWidth: 1200, margin: "0 auto" }
@@ -173,27 +174,27 @@ const pageHeader: CSSProperties = {
   gap: 16, marginBottom: 16,
 }
 const pageTitle: CSSProperties = {
-  fontSize: 18, fontWeight: 600, color: "#e6edf3", margin: 0, letterSpacing: "0.2px",
+  fontSize: 18, fontWeight: 600, color: "var(--text)", margin: 0, letterSpacing: "0.2px",
 }
 const pageSub: CSSProperties = {
-  fontSize: 12, color: "#8b949e", margin: "6px 0 0", maxWidth: 560, lineHeight: 1.5,
+  fontSize: 12, color: "var(--text-muted)", margin: "6px 0 0", maxWidth: 560, lineHeight: 1.5,
 }
 const runSelect: CSSProperties = {
-  background: "#161b22", color: "#e6edf3", border: "1px solid #2a2f3a",
-  borderRadius: 6, padding: "6px 10px", fontSize: 12, flexShrink: 0,
+  background: "var(--surface)", color: "var(--text)", border: "1px solid var(--border-muted)",
+  borderRadius: "var(--radius)", padding: "6px 10px", fontSize: 12, flexShrink: 0,
 }
 const card: CSSProperties = {
-  background: "#161b22", border: "1px solid #2a2f3a", borderRadius: 8,
+  background: "var(--surface)", border: "1px solid var(--border-muted)", borderRadius: "var(--radius)",
   padding: "14px 16px", marginBottom: 16,
 }
-const cardTitle: CSSProperties = { fontSize: 12, fontWeight: 600, color: "#e6edf3", marginBottom: 10 }
-const cardMeta: CSSProperties = { fontWeight: 400, color: "#8b949e", fontSize: 11 }
-const cardFoot: CSSProperties = { fontSize: 10.5, color: "#8b949e", marginTop: 8, lineHeight: 1.5 }
+const cardTitle: CSSProperties = { fontSize: 12, fontWeight: 600, color: "var(--text)", marginBottom: 10 }
+const cardMeta: CSSProperties = { fontWeight: 400, color: "var(--text-muted)", fontSize: 11 }
+const cardFoot: CSSProperties = { fontSize: 10.5, color: "var(--text-muted)", marginTop: 8, lineHeight: 1.5 }
 const emptyBox: CSSProperties = {
-  padding: "28px 20px", fontSize: 12.5, color: "#8b949e", lineHeight: 1.6,
-  background: "#161b22", border: "1px dashed #2a2f3a", borderRadius: 8,
+  padding: "28px 20px", fontSize: 12.5, color: "var(--text-muted)", lineHeight: 1.6,
+  background: "var(--surface)", border: "1px dashed var(--border-muted)", borderRadius: "var(--radius)",
 }
 const tooltipBox: CSSProperties = {
-  background: "#161b22", border: "1px solid #2a2f3a",
-  padding: "6px 10px", fontSize: 11, borderRadius: 6, color: "#e6edf3",
+  background: "var(--surface)", border: "1px solid var(--border-muted)",
+  padding: "6px 10px", fontSize: 11, borderRadius: "var(--radius)", color: "var(--text)",
 }

@@ -3,6 +3,8 @@ import type { CSSProperties } from "react"
 import type React from "react"
 import { getEffectiveSummary } from "../utils/metricsUtils"
 import type { DateWindow } from "../utils/metricsUtils"
+import { button } from "../utils/ui"
+import { formatStrategyName } from "../utils/strategyName"
 
 type SortKey = "strategy_name" | "return" | "volatility" | "sharpe_ratio" | "max_drawdown" | "turnover"
 
@@ -145,7 +147,7 @@ export default function StrategyGrid({ runs, onSelect, onRemove, onRename, selec
                       style={isPinned ? unpinBtn : pinBtn}
                       onClick={(e) => { e.stopPropagation(); onPin(run) }}
                     >
-                      {isPinned ? "unpin" : "pin"}
+                      {isPinned ? "Unpin" : "Pin"}
                     </button>
                     {onRemove && (
                       <button
@@ -168,7 +170,7 @@ export default function StrategyGrid({ runs, onSelect, onRemove, onRename, selec
 function SortHeader({ label, k, sortKey, ascending, onSort }: any) {
   const active = sortKey === k
   return (
-    <th style={{ ...rightHeader, color: active ? "#e6edf3" : "#8b949e" }} onClick={() => onSort(k)}>
+    <th style={{ ...rightHeader, color: active ? "var(--text)" : "var(--text-muted)" }} onClick={() => onSort(k)}>
       <MetricTooltip label={label}>
         <span>
           {label}
@@ -192,7 +194,7 @@ function MetricTooltip({ label, children }: { label: string; children: React.Rea
       {children}
       {pos && tip && (
         <div style={{ ...tooltipBox, top: pos.y + 12, left: Math.min(pos.x + 8, window.innerWidth - 250) }}>
-          <strong style={{ display: "block", marginBottom: 4, color: "#e6edf3" }}>{label}</strong>
+          <strong style={{ display: "block", marginBottom: 4, color: "var(--text)" }}>{label}</strong>
           {tip}
         </div>
       )}
@@ -204,9 +206,6 @@ function formatDate(d: string): string {
   return new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "short" })
 }
 
-function formatStrategyName(name: string) {
-  return name.replace("_portfolio", "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
-}
 function formatPct(v: number | null | undefined) { return v == null ? "-" : (v * 100).toFixed(2) + "%" }
 function formatTurnover(v: number | null | undefined) {
   if (v == null) return "-"
@@ -214,61 +213,55 @@ function formatTurnover(v: number | null | undefined) {
 }
 function formatNumber(v: number | null | undefined) { return v == null ? "-" : v.toFixed(2) }
 
-const outerContainer: CSSProperties = { background: "#161b22", borderRadius: 8, border: "1px solid #2a2f3a", overflow: "hidden" }
-const headerBar: CSSProperties = { background: "#0d1117", borderBottom: "1px solid #2a2f3a", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between" }
-const headerLabel: CSSProperties = { fontSize: 12, fontWeight: 600, color: "#e6edf3", letterSpacing: "0.3px" }
-const windowIndicator: CSSProperties = { fontSize: 10, color: "#388bfd", fontWeight: 500 }
+const outerContainer: CSSProperties = { background: "var(--surface)", borderRadius: "var(--radius)", border: "1px solid var(--border-muted)", overflow: "hidden" }
+const headerBar: CSSProperties = { background: "var(--bg)", borderBottom: "1px solid var(--border-muted)", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between" }
+const headerLabel: CSSProperties = { fontSize: 12, fontWeight: 600, color: "var(--text)", letterSpacing: "0.3px" }
+const windowIndicator: CSSProperties = { fontSize: 10, color: "var(--accent)", fontWeight: 500 }
 const innerContainer: CSSProperties = { padding: "0" }
 const table: CSSProperties = { width: "100%", borderCollapse: "collapse" }
-const headerRow: CSSProperties = { borderBottom: "1px solid #2a2f3a" }
-const leftHeader: CSSProperties = { padding: "8px 10px", textAlign: "left", fontSize: 12, fontWeight: 600, color: "#8b949e", cursor: "pointer", userSelect: "none" }
+const headerRow: CSSProperties = { borderBottom: "1px solid var(--border-muted)" }
+const leftHeader: CSSProperties = { padding: "8px 10px", textAlign: "left", fontSize: 12, fontWeight: 600, color: "var(--text-muted)", cursor: "pointer", userSelect: "none" }
 const rightHeader: CSSProperties = { padding: "8px 10px", textAlign: "right", fontSize: 12, fontWeight: 600, cursor: "pointer", userSelect: "none" }
-const row: CSSProperties = { borderBottom: "1px solid #21262d", cursor: "pointer" }
+const row: CSSProperties = { borderBottom: "1px solid var(--surface-2)", cursor: "pointer" }
 const selectedRow: CSSProperties = {
   ...row,
   background: "rgba(56,139,253,0.10)",
-  boxShadow: "inset 2px 0 0 #388bfd",
+  boxShadow: "inset 2px 0 0 var(--accent)",
 }
 const leftCell: CSSProperties = { padding: "8px 10px", textAlign: "left", fontSize: 12, display: "flex", alignItems: "flex-start", gap: 6 }
 const rightCell: CSSProperties = { padding: "8px 10px", textAlign: "right", fontSize: 12 }
 const rightCellGreen = (val: number | null | undefined): CSSProperties => ({
-  ...rightCell, color: val != null && val > 0 ? "#3fb950" : "#f85149"
+  ...rightCell, color: val != null && val > 0 ? "var(--success)" : "var(--danger)"
 })
 const rightCellRed = (_: number | null | undefined): CSSProperties => ({
-  ...rightCell, color: "#f85149"
+  ...rightCell, color: "var(--danger)"
 })
 const colorDot: CSSProperties = {
   display: "inline-block", width: 8, height: 8, borderRadius: "50%", flexShrink: 0, marginTop: 3
 }
 const dotStyle: CSSProperties = {
   display: "inline-flex", alignItems: "center", justifyContent: "center",
-  width: 12, height: 12, borderRadius: "50%", background: "#30363d",
-  color: "#8b949e", fontSize: 9, fontWeight: 700, marginLeft: 3, verticalAlign: "middle"
+  width: 12, height: 12, borderRadius: "50%", background: "var(--border)",
+  color: "var(--text-muted)", fontSize: 9, fontWeight: 700, marginLeft: 3, verticalAlign: "middle"
 }
 const tooltipBox: CSSProperties = {
   position: "fixed", top: "auto", left: "auto",
-  width: 230, background: "#161b22", border: "1px solid #30363d",
-  borderRadius: 6, padding: "10px 12px", fontSize: 12,
-  color: "#8b949e", lineHeight: 1.5, zIndex: 9999,
+  width: 230, background: "var(--surface)", border: "1px solid var(--border)",
+  borderRadius: "var(--radius)", padding: "10px 12px", fontSize: 12,
+  color: "var(--text-muted)", lineHeight: 1.5, zIndex: 9999,
   boxShadow: "0 4px 16px rgba(0,0,0,0.5)", pointerEvents: "none",
   textAlign: "left", fontWeight: 400
 }
-const pinBtn: CSSProperties = {
-  background: "none", border: "1px solid #30363d", borderRadius: 3,
-  color: "#8b949e", fontSize: 10, cursor: "pointer", padding: "1px 6px"
-}
+const pinBtn: CSSProperties = button("subtle", "sm", { padding: "2px 8px" })
 const unpinBtn: CSSProperties = {
-  ...pinBtn, border: "1px solid #388bfd", color: "#388bfd"
+  ...pinBtn, border: "1px solid var(--accent)", color: "var(--accent)"
 }
 const renameInput: CSSProperties = {
-  background: "#0d1117", border: "1px solid #388bfd", borderRadius: 3,
-  color: "#e6edf3", fontSize: 12, padding: "1px 5px", width: 190,
+  background: "var(--bg)", border: "1px solid var(--accent)", borderRadius: "var(--radius-sm)",
+  color: "var(--text)", fontSize: 12, padding: "1px 5px", width: 190,
 }
-const removeBtn: CSSProperties = {
-  background: "none", border: "1px solid #30363d", borderRadius: 3,
-  color: "#8b949e", fontSize: 10, cursor: "pointer", padding: "1px 5px", marginLeft: 4,
-}
+const removeBtn: CSSProperties = button("subtle", "sm", { padding: "2px 7px", marginLeft: 4 })
 const pinnedBadge: CSSProperties = {
-  fontSize: 9, color: "#388bfd", border: "1px solid #388bfd",
-  borderRadius: 3, padding: "0 4px", marginLeft: 4
+  fontSize: 9, color: "var(--accent)", border: "1px solid var(--accent)",
+  borderRadius: "var(--radius-sm)", padding: "0 4px", marginLeft: 4
 }

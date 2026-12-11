@@ -1,6 +1,7 @@
 import { useState } from "react"
 import type { CSSProperties } from "react"
 import axios from "axios"
+import { button as btn } from "../utils/ui"
 
 interface Props {
   experiment: any
@@ -52,7 +53,7 @@ export default function DownloadReport({ experiment, pinnedRuns = [] }: Props) {
   return (
     <div style={wrap}>
       <button style={button} onClick={download} disabled={progress !== null}>
-        ↓ Download Report
+        ↓ Download report
       </button>
       {progress !== null && (
         <>
@@ -72,19 +73,15 @@ const wrap: CSSProperties = {
   display: "flex", flexDirection: "column", alignItems: "flex-end",
   gap: 6, minWidth: 160,
 }
-const button: CSSProperties = {
-  padding: "6px 14px", background: "none", border: "1px solid #238636",
-  color: "#3fb950", cursor: "pointer", borderRadius: 6,
-  fontWeight: 600, fontSize: 12, whiteSpace: "nowrap",
-}
+const button: CSSProperties = btn("secondary", "md")
 const track: CSSProperties = {
-  height: 4, width: "100%", borderRadius: 2, background: "#21262d",
+  height: 4, width: "100%", borderRadius: 2, background: "var(--surface-2)",
   overflow: "hidden", position: "relative",
 }
 const bar: CSSProperties = {
-  height: "100%", borderRadius: 2, background: "#3fb950", transition: "width 0.3s ease",
+  height: "100%", borderRadius: 2, background: "var(--success)", transition: "width 0.3s ease",
 }
 const indeterminate: CSSProperties = {
   position: "absolute", height: "100%", width: "40%", borderRadius: 2,
-  background: "#3fb950", animation: "dl-indeterminate 1.2s ease infinite",
+  background: "var(--success)", animation: "dl-indeterminate 1.2s ease infinite",
 }
