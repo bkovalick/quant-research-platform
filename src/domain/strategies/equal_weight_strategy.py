@@ -6,7 +6,9 @@ from domain.optimizers.target_weight_optimizer import TargetWeightOptimizer
 from models.rebalance_problem import RebalanceProblem
 from models.rebalance_context import RebalanceContext, tradable_mask
 from models.rebalance_solution import RebalanceSolution
+from domain.strategies.registry import register_strategy
 
+@register_strategy("ewp_strategy", "Equal weight", uses_signals=False, order=70)
 class EqualWeightStrategy(BaseStrategy):
     """Equal weight strategy.
 

@@ -5,7 +5,10 @@ from models.signals_config import SignalsConfig
 from simulation.market_state import MarketState
 from domain.signals.risk_return_signals import RiskReturnSignals
 from domain.signals.moving_average_signals import MovingAverageSignals
+from domain.signals.registry import register_signal
 
+@register_signal("mean_reversion", "Mean Reversion",
+                 config_keys=("mean_reversion_window", "black_litterman"), order=20)
 class MeanReversionSignals(RiskReturnSignals):
     """Mean reversion signals based on short-term returns."""
     def __init__(self, 

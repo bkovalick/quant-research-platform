@@ -3,10 +3,14 @@ import pandas as pd
 from arch import arch_model
 from models.signals_config import SignalsConfig
 from simulation.market_state import MarketState
+from domain.signals.registry import register_signal
 
 MIN_OMEGA = 1e-6          # pct^2 per day
 MAX_PERSISTENCE = 0.999
 
+@register_signal("volatility_forecast", "Volatility Forecast",
+                 strategies=("systematic_strategy", "inverse_vol_strategy"),
+                 config_keys=("black_litterman",), order=40)
 class VolatilityForecastingSignals:
     def __init__(self, 
                  market_state: MarketState, 

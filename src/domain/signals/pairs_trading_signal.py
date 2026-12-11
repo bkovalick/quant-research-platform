@@ -5,10 +5,13 @@ from typing import Dict, List, Tuple
 
 from models.pairs_trading_config import PairsTradingConfig
 from simulation.market_state import MarketState
+from domain.signals.registry import register_signal
 
 MIN_OBSERVATIONS = 30
 Pair = Tuple[str, str]
 
+@register_signal("pairs_trading", "Pairs Trading", strategies=("pairs_trading_strategy",),
+                 config_keys=("pairs_trading",), order=80)
 class PairsTradingSignal:
     """
     Pairs are selected (cointegration test + hedge ratio) only every
@@ -16,6 +19,12 @@ class PairsTradingSignal:
     and only the spread z-score is recomputed. Position state is owned by the
     strategy and passed in as `position_book`.
     """
+    @classmethod
+    def build(cls, ctx):
+        """Built only when the strategy has a pairs_trading block."""
+        config = ctx.signals_config.pairs_trading
+        return None if config is None else cls(ctx.market_state, config)
+
     def __init__(self,
                  market_state: MarketState,
                  pairs_trading_config: PairsTradingConfig):

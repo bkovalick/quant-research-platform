@@ -42,6 +42,32 @@ export async function fetchMlFeatures(): Promise<MlFeatureCatalog> {
   return (await axios.get<MlFeatureCatalog>(`${API}/ml-features`)).data
 }
 
+/** A signal the backend can build (GET /catalog). */
+export interface CatalogSignal {
+  key: string
+  label: string
+  /** signals_config keys this signal reads; kept when it becomes the signal source. */
+  config_keys: string[]
+}
+
+/** A strategy type the backend can run (GET /catalog). */
+export interface CatalogStrategy {
+  key: string
+  label: string
+  /** Signals it accepts, in display order; empty when it allocates without a signal. */
+  signals: string[]
+}
+
+/** Registered signals and strategy types, in display order (GET /catalog). */
+export interface Catalog {
+  signals: CatalogSignal[]
+  strategies: CatalogStrategy[]
+}
+
+export async function fetchCatalog(): Promise<Catalog> {
+  return (await axios.get<Catalog>(`${API}/catalog`)).data
+}
+
 /** Thrown by runExperimentWithProgress when the run was stopped with cancelExperiment. */
 export class RunCancelledError extends Error {
   constructor() {

@@ -4,12 +4,21 @@ import pandas as pd
 
 from models.vix_basis_config import VixBasisConfig
 from simulation.market_state import MarketState
+from domain.signals.registry import register_signal
 
+@register_signal("vix_basis", "VIX Basis", strategies=("vix_basis_strategy",),
+                 config_keys=("vix_basis",), order=90)
 class VixBasisSignal:
     """
     Stateless point-in-time VIX term-structure ratio (front_index / back_index).
     Position state (hysteresis) is owned by VixBasisStrategy.
     """
+    @classmethod
+    def build(cls, ctx):
+        """Built only when the strategy has a vix_basis block."""
+        config = ctx.signals_config.vix_basis
+        return None if config is None else cls(ctx.market_state, config)
+
     def __init__(self,
                  market_state: MarketState,
                  vix_basis_config: VixBasisConfig):

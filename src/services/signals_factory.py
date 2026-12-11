@@ -1,75 +1,59 @@
-from typing import Any, Dict
+from functools import cached_property
+from typing import Any, Dict, Optional
 from datetime import datetime
 
-from domain.signals.risk_return_signals import RiskReturnSignals 
-from domain.signals.moving_average_signals import MovingAverageSignals
-from domain.signals.volatility_forecasting_signals import VolatilityForecastingSignals
-from domain.signals.mean_reversion_signals import MeanReversionSignals
-from domain.signals.momentum_signals import MomentumSignals
-from domain.signals.black_litterman_signal import BlackLittermanSignal
-from domain.signals.pairs_trading_signal import PairsTradingSignal
-from domain.signals.vix_basis_signal import VixBasisSignal
-from domain.machine_learning.cross_sectional_model import CrossSectionalModel 
+from domain.machine_learning.cross_sectional_model import CrossSectionalModel
 from domain.machine_learning.feature_builder import FeatureBuilder
-from domain.signals.machine_learning_signals import MLPredictorSignal, MLPredictorSignalsState
-from domain.signals.signals import Signals
+from domain.signals.machine_learning_signals import MLPredictorSignalsState
+from domain.signals.registry import signal_specs
 from models.signals_config import SignalsConfig
 from simulation.market_state import MarketState
 
+
+class SignalBuildContext:
+    """What a signal's `build(cls, ctx)` hook can use. State shared between signals
+    is built lazily, once, and only when a signal asks for it."""
+
+    def __init__(self, signals_config: SignalsConfig, market_state: MarketState):
+        self.signals_config = signals_config
+        self.market_state = market_state
+
+    @cached_property
+    def ml_state(self) -> Optional[MLPredictorSignalsState]:
+        """Feature matrix, model and cached scores shared by the ML and Black-Litterman
+        signals; None when the strategy has no ml_signals_config."""
+        ml_config = self.signals_config.ml_signals_config
+        if ml_config is None:
+            return None
+        feature_builder = FeatureBuilder(
+            self.market_state,
+            self.market_state.market_frequency,
+            ml_config.features
+        )
+        feature_builder.precompute(ml_config.horizon)
+        return MLPredictorSignalsState(ml_config, feature_builder, CrossSectionalModel(ml_config))
+
+
 class SignalFactory:
-    def __init__(self, 
+    """Builds every registered signal (see domain.signals.registry) that the strategy's
+    signals_config supports, keyed by signal key (rebalance_problem.signal_source)."""
+
+    def __init__(self,
                  signals_config: SignalsConfig,
                  market_state: MarketState):
-        self._signals_config = signals_config
-        self._market_state = market_state
-        self._ml_signals_config = signals_config.ml_signals_config if signals_config is not None else None
-        self._signals: Dict[str, Signals] = {}
-
+        self._signals: Dict[str, Any] = {}
         if signals_config is None:
             return
 
-        if self._ml_signals_config is not None:
-            self._feature_builder = FeatureBuilder(
-                self._market_state,
-                self._market_state.market_frequency,
-                self._ml_signals_config.features
-            )
-            self._feature_builder.precompute(self._ml_signals_config.horizon)
-            self._cs_model = CrossSectionalModel(self._ml_signals_config)
-            self._ml_signals_state = MLPredictorSignalsState(
-                self._ml_signals_config,
-                self._feature_builder,
-                self._cs_model
-            )
-            self._signals["ml_cross_sectional"] = MLPredictorSignal(
-                self._market_state, 
-                self._signals_config, 
-                self._ml_signals_config, 
-                self._ml_signals_state
-            )
+        ctx = SignalBuildContext(signals_config, market_state)
+        for spec in signal_specs():
+            build = getattr(spec.cls, "build", None)
+            signal = build(ctx) if build is not None else spec.cls(market_state, signals_config)
+            if signal is not None:
+                self._signals[spec.key] = signal
 
-        self._signals["risk_return"] = RiskReturnSignals(market_state, self._signals_config)
-        self._signals["mean_reversion"] = MeanReversionSignals(market_state, self._signals_config)
-        self._signals["moving_average"] = MovingAverageSignals(market_state, self._signals_config)
-        self._signals["volatility_forecast"] = VolatilityForecastingSignals(market_state, self._signals_config)
-        self._signals["momentum"] = MomentumSignals(market_state, self._signals_config)
-        self._signals["black_litterman"] = BlackLittermanSignal(
-            market_state, signals_config,
-            self._signals_config and self._ml_signals_config and self._ml_signals_state,
-        )
-
-        if signals_config.pairs_trading is not None:
-            self._signals["pairs_trading"] = PairsTradingSignal(
-                market_state, signals_config.pairs_trading
-            )
-
-        if signals_config.vix_basis is not None:
-            self._signals["vix_basis"] = VixBasisSignal(
-                market_state, signals_config.vix_basis
-            )
-
-    def update(self, 
-               cursor: int, 
+    def update(self,
+               cursor: int,
                as_of_date: datetime) -> None:
         """Update the signals state based on the current market state."""
         for signal in self._signals.values():

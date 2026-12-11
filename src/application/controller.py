@@ -23,6 +23,7 @@ from models.strategy_run import StrategyRun
 from models.experiment_model import ExperimentModel
 from infrastructure.strategy_results_data_gateway import ExperimentMetaDataDataGateway, save_experiment
 from domain.machine_learning.feature_builder import ALL_FEATURES, FEATURE_GROUPS
+from services.catalog import build_catalog
 
 DEFAULT_RESULTS_DB = "research.duckdb"
 RESULTS_DIR = Path(__file__).resolve().parents[2] / "backtest_results"
@@ -165,6 +166,11 @@ def experiment_result(job_id: str):
 def ml_features():
     """Features the ML signal supports, grouped by what they need, and the default set."""
     return {"groups": FEATURE_GROUPS, "default": ALL_FEATURES}
+
+@app.get("/catalog")
+def catalog():
+    """Registered signals and strategy types, and which signals each strategy accepts."""
+    return build_catalog()
 
 @app.post("/download")
 def download(body: ExperimentModel = Body(...)):

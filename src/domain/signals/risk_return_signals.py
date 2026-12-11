@@ -4,7 +4,9 @@ from models.signals_config import SignalsConfig
 from simulation.market_state import MarketState
 from sklearn.covariance import LedoitWolf
 from domain.signals.signals import Signals
+from domain.signals.registry import register_signal
 
+@register_signal("risk_return", "Risk / Return", config_keys=("black_litterman",), order=10)
 class RiskReturnSignals(Signals):
     def __init__(self, 
                  market_state: MarketState, 

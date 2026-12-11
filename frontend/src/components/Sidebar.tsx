@@ -2,8 +2,8 @@ import { useEffect, useState } from "react"
 import type { CSSProperties } from "react"
 import RunProgressPanel from "./RunProgress"
 import Switch from "./Switch"
-import { cancelExperiment, fetchMlFeatures, RunCancelledError, runExperimentWithProgress } from "../utils/runExperiment"
-import type { MlFeatureCatalog, RunProgress, SaveStatus } from "../utils/runExperiment"
+import { cancelExperiment, fetchCatalog, fetchMlFeatures, RunCancelledError, runExperimentWithProgress } from "../utils/runExperiment"
+import type { Catalog, MlFeatureCatalog, RunProgress, SaveStatus } from "../utils/runExperiment"
 import { mergeStrategySets } from "../utils/mergeStrategySets"
 import type { MergeResult } from "../utils/mergeStrategySets"
 import { starterStrategySet } from "../utils/starterStrategySet"
@@ -20,40 +20,6 @@ function writePersistPref(value: boolean) {
 
 function baseName(path: string) {
   return path.split(/[\\/]/).pop() ?? path
-}
-
-const SIGNAL_SOURCE_OPTIONS = [
-  ["risk_return", "Risk / Return"],
-  ["mean_reversion", "Mean Reversion"],
-  ["moving_average", "Moving Average"],
-  ["volatility_forecast", "Volatility Forecast"],
-  ["momentum", "Momentum"],
-  ["ml_cross_sectional", "Machine Learning"],
-  ["black_litterman", "Black Litterman"],
-  ["pairs_trading", "Pairs Trading"],
-  ["vix_basis", "VIX Basis"],
-] as const
-
-const STRATEGY_SIGNALS: Record<string, readonly string[]> = {
-  systematic_strategy: ["risk_return", "mean_reversion", "moving_average", "volatility_forecast",
-                        "momentum", "ml_cross_sectional", "black_litterman"],
-  mean_reversion_strategy: ["moving_average"],
-  pairs_trading_strategy: ["pairs_trading"],
-  vix_basis_strategy: ["vix_basis"],
-  inverse_vol_strategy: ["volatility_forecast"],
-  fwp_strategy: [],
-  ewp_strategy: [],
-}
-const STRATEGY_TYPE_ORDER = Object.keys(STRATEGY_SIGNALS)
-
-const STRATEGY_TYPE_LABELS: Record<string, string> = {
-  systematic_strategy: "Systematic (optimizer)",
-  mean_reversion_strategy: "Mean reversion",
-  pairs_trading_strategy: "Pairs trading",
-  vix_basis_strategy: "VIX basis",
-  inverse_vol_strategy: "Inverse volatility",
-  fwp_strategy: "Fixed weight",
-  ewp_strategy: "Equal weight",
 }
 
 // Parameters each ML model reads (see CrossSectionalModel): [label, config key, input step, tooltip].
@@ -84,10 +50,6 @@ const ML_FEATURE_GROUP_LABELS: Record<string, string> = {
   price: "Price",
   regime: "Regime",
   fundamental: "Fundamental",
-}
-
-function signalLabel(source: string) {
-  return SIGNAL_SOURCE_OPTIONS.find(([v]) => v === source)?.[1] ?? source
 }
 
 type Tab = "experiment" | "lab"
@@ -139,14 +101,29 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
   const [newUniverseTicker, setNewUniverseTicker] = useState("")
   const [newUniverseTickerError, setNewUniverseTickerError] = useState<string | null>(null)
   const [mlFeatureCatalog, setMlFeatureCatalog] = useState<MlFeatureCatalog | null>(null)
+  const [catalog, setCatalog] = useState<Catalog | null>(null)
 
   useEffect(() => {
     let cancelled = false
     fetchMlFeatures()
       .then(catalog => { if (!cancelled) setMlFeatureCatalog(catalog) })
       .catch(() => { /* backend not running: the checklist shows a note instead */ })
+    fetchCatalog()
+      .then(c => { if (!cancelled) setCatalog(c) })
+      .catch(() => { /* backend not running: the Strategy Type section shows a note instead */ })
     return () => { cancelled = true }
   }, [])
+
+  // Signals and strategy types come from the backend registry (GET /catalog), so a new
+  // signal or strategy shows up here without a frontend change.
+  const catalogSignals = catalog?.signals ?? []
+  const signalLabel = (key: string) => catalogSignals.find(s => s.key === key)?.label ?? key
+  const signalConfigKeys: Record<string, string[]> =
+    Object.fromEntries(catalogSignals.map(s => [s.key, s.config_keys]))
+  const strategyTypeOrder = (catalog?.strategies ?? []).map(s => s.key)
+  const strategyTypeLabel = (key: string) => catalog?.strategies.find(s => s.key === key)?.label ?? key
+  /** Signals a strategy type accepts; undefined for a type the catalog doesn't know (no restriction). */
+  const strategySignals = (key: string) => catalog?.strategies.find(s => s.key === key)?.signals
 
   function getPreviousBusinessDay(date: Date = new Date()): Date {
     const dayOfWeek = date.getDay();
@@ -373,17 +350,6 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
     setNewUniverseTickerError(null)
   }
 
-  const SIGNAL_CONFIG_KEYS: Record<string, string[]> = {
-    mean_reversion:      ["mean_reversion_window", "black_litterman"],
-    momentum:            ["momentum_skip_periods", "black_litterman"],
-    pairs_trading:       ["pairs_trading"],
-    vix_basis:           ["vix_basis"],
-    ml_cross_sectional:  ["ml_signals_config", "black_litterman"],
-    risk_return:         ["black_litterman"],
-    moving_average:      ["black_litterman"],
-    volatility_forecast: ["black_litterman"],
-  }
-
   /** Mutates `strat`: set its signal source and drop config blocks that belong to other sources. */
   const applySignalSource = (
     strat: { rebalance_problem?: Record<string, unknown>; signals_config?: Record<string, unknown> },
@@ -393,8 +359,8 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
     strat.rebalance_problem.signal_source = newSource
 
     const sc = strat.signals_config ?? {}
-    const keep = new Set(SIGNAL_CONFIG_KEYS[newSource] ?? [])
-    const allSignalKeys = new Set(Object.values(SIGNAL_CONFIG_KEYS).flat())
+    const keep = new Set(signalConfigKeys[newSource] ?? [])
+    const allSignalKeys = new Set(Object.values(signalConfigKeys).flat())
     for (const key of Object.keys(sc)) {
       if (allSignalKeys.has(key) && !keep.has(key)) delete sc[key]
     }
@@ -414,7 +380,7 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
     if (!strat.rebalance_problem) strat.rebalance_problem = {}
     strat.rebalance_problem.strategy_type = newType
 
-    const allowed = STRATEGY_SIGNALS[newType]
+    const allowed = strategySignals(newType)
     const current = strat.rebalance_problem.signal_source
     if (allowed && allowed.length > 0 && !allowed.includes(current)) {
       applySignalSource(strat, allowed[0])
@@ -463,12 +429,12 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
   const rebalanceOptions = ["daily", "weekly", "monthly", "quarterly"]
   const currentStrategyType: string = currentStrategy?.rebalance_problem?.strategy_type ?? ""
   // Keep an unrecognised type from a loaded file selectable instead of silently showing another one.
-  const strategyTypes = STRATEGY_TYPE_ORDER.includes(currentStrategyType) || !currentStrategyType
-    ? STRATEGY_TYPE_ORDER
-    : [...STRATEGY_TYPE_ORDER, currentStrategyType]
-  const allowedSignals = STRATEGY_SIGNALS[currentStrategyType]   // undefined = unknown type, no restriction
+  const strategyTypes = strategyTypeOrder.includes(currentStrategyType) || !currentStrategyType
+    ? strategyTypeOrder
+    : [...strategyTypeOrder, currentStrategyType]
+  const allowedSignals = strategySignals(currentStrategyType)   // undefined = unknown type, no restriction
   const signalAllowed = (source: string) => !allowedSignals || allowedSignals.includes(source)
-  const signalSourceOptions = SIGNAL_SOURCE_OPTIONS.filter(([value]) => signalAllowed(value))
+  const signalSourceOptions = catalogSignals.filter(s => signalAllowed(s.key))
 
   const inferredSignalSource = (() => {
     const explicit = currentStrategy?.rebalance_problem?.signal_source
@@ -817,9 +783,14 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                       <select style={inputStyle}
                         value={currentStrategyType}
                         onChange={(e) => changeStrategyType(e.target.value)}>
-                        {strategyTypes.map(o => <option key={o} value={o}>{STRATEGY_TYPE_LABELS[o] ?? o}</option>)}
+                        {strategyTypes.map(o => <option key={o} value={o}>{strategyTypeLabel(o)}</option>)}
                       </select>
                     </Row>
+                    {!catalog && (
+                      <div style={signalNote}>
+                        Start the backend to list the available strategy types and signals.
+                      </div>
+                    )}
                   </Section>
 
                   <Section title="Leverage">
@@ -847,7 +818,7 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                   <Section title="Signals">
                     {currentStrategy && !usesSignals ? (
                       <div style={signalNote}>
-                        {STRATEGY_TYPE_LABELS[currentStrategyType] ?? currentStrategyType} strategies allocate
+                        {strategyTypeLabel(currentStrategyType)} strategies allocate
                         without a signal, so there is nothing to configure here.
                       </div>
                     ) : currentStrategy ? (
@@ -866,13 +837,16 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                           value={inferredSignalSource}
                           onChange={(e) => changeSignalSource(e.target.value)}
                         >
-                          {!signalAllowed(inferredSignalSource) && (
+                          {!signalAllowed(inferredSignalSource) ? (
                             <option value={inferredSignalSource} disabled>
                               {signalLabel(inferredSignalSource)} (not supported)
                             </option>
+                          ) : !signalSourceOptions.some(s => s.key === inferredSignalSource) && (
+                            // not in the catalog (backend not running): still show the current value
+                            <option value={inferredSignalSource}>{signalLabel(inferredSignalSource)}</option>
                           )}
-                          {signalSourceOptions.map(([value, label]) => (
-                            <option key={value} value={value}>{label}</option>
+                          {signalSourceOptions.map(s => (
+                            <option key={s.key} value={s.key}>{s.label}</option>
                           ))}
                         </select>
                       )}

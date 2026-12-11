@@ -7,9 +7,11 @@ from models.rebalance_context import RebalanceContext
 from models.rebalance_solution import RebalanceSolution
 
 import pandas as pd
+from domain.strategies.registry import register_strategy
 
 logger = logging.getLogger(__name__)
 
+@register_strategy("systematic_strategy", "Systematic (optimizer)", order=10)
 class SystematicStrategy(BaseStrategy):
     """ 
     Systematic strategy that is entirely driven by configuration files. 

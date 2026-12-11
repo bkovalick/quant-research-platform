@@ -6,7 +6,9 @@ from domain.optimizers.target_weight_optimizer import TargetWeightOptimizer
 from models.rebalance_problem import RebalanceProblem
 from models.rebalance_context import RebalanceContext
 from models.rebalance_solution import RebalanceSolution
+from domain.strategies.registry import register_strategy
 
+@register_strategy("fwp_strategy", "Fixed weight", uses_signals=False, order=60)
 class FixedWeightStrategy(BaseStrategy):
     """Fixed weight strategy.
 

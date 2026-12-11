@@ -1,7 +1,11 @@
 import pandas as pd
 from models.signals_config import SignalsConfig
 from simulation.market_state import MarketState
+from domain.signals.registry import register_signal
 
+@register_signal("moving_average", "Moving Average",
+                 strategies=("systematic_strategy", "mean_reversion_strategy"),
+                 config_keys=("black_litterman",), order=30)
 class MovingAverageSignals:
     def __init__(self, 
                  market_state: MarketState, 

@@ -9,11 +9,13 @@ from models.rebalance_problem import RebalanceProblem
 from models.rebalance_context import RebalanceContext
 from models.rebalance_solution import RebalanceSolution
 from models.vix_basis_config import VixBasisConfig
+from domain.strategies.registry import register_strategy
 
 FLAT, SHORT, LONG = "Flat", "Short", "Long"
 CASH = "CASH"
 
 
+@register_strategy("vix_basis_strategy", "VIX basis", order=40)
 class VixBasisStrategy(BaseStrategy):
     """
     Short vol in contango, long vol (optional) in backwardation, cash otherwise.
