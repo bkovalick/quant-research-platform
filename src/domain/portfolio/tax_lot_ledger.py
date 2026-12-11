@@ -2,7 +2,7 @@ import pandas as pd
 import numpy as np
 
 from domain.portfolio.portfolio import Portfolio
-from simulation.market_state import MarketState
+from domain.market_state import MarketState
 from models.rebalance_solution import RebalanceSolution
 
 LOT_COLUMNS = [

@@ -2,7 +2,7 @@ import logging
 
 from models.rebalance_problem import RebalanceProblem
 from models.rebalance_config import RebalanceProblemConfig
-from simulation.market_state import MarketState
+from domain.market_state import MarketState
 from utils.lookback_windows import LOOKBACK_WINDOWS
 
 logger = logging.getLogger(__name__)

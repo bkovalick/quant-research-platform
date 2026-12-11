@@ -4,7 +4,7 @@ import pandas as pd
 import numpy as np
 
 from utils.lookback_windows import LOOKBACK_WINDOWS
-from simulation.market_state import MarketState
+from domain.market_state import MarketState
 
 ALL_FEATURES = ["mom_1m", "mom_12m", "vol_1m", "vol_3m", "reversal", "mom_x_vol_regime",
                 "reversal_x_vol_regime", "max_return", "high_52w", "beta_1m", "beta_1y", 

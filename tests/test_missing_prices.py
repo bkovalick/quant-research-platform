@@ -19,7 +19,7 @@ from domain.strategies.equal_weight_strategy import EqualWeightStrategy
 from models.market_config import MarketStateConfig
 from models.rebalance_problem import RebalanceProblem
 from simulation.backtesting_engine import BacktestingEngine
-from simulation.market_state import MarketState
+from domain.market_state import MarketState
 
 N_DAYS, LISTS_AT, LOOKBACK = 120, 40, 21     # LOOKBACK = LOOKBACK_WINDOWS["d"]["1m"]
 

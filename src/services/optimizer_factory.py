@@ -1,31 +1,10 @@
 import logging
-import pandas as pd
 
-from domain.optimizers.base_optimizer import BaseOptimizer
+from domain.optimizers.fixed_weight_optimizer import FixedWeightOptimizer
 from domain.optimizers.target_weight_optimizer import TargetWeightOptimizer
 from domain.optimizers.parameterized_optimizer import ParameterizedOptimizer
-from domain.signals.signals import Signals
-from models.rebalance_context import RebalanceContext
-from models.rebalance_solution import RebalanceSolution
 
 logger = logging.getLogger(__name__)
-
-class FixedWeightOptimizer(BaseOptimizer):
-    def __init__(self):
-        super().__init__()
-
-    def optimize(self, 
-                 rebalance_context: RebalanceContext,
-                 active_signal: Signals = None) -> RebalanceSolution:
-        return RebalanceSolution(
-            target_weights=pd.Series(
-                rebalance_context.current_weights,
-                index=rebalance_context.investment_universe,
-            ),
-            sell_allocations={},
-            realized_tax_cost=0.0,
-            tracking_error=0.0
-        )
 
 class OptimizerFactory:
 

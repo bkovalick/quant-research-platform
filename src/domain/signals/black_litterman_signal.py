@@ -5,7 +5,7 @@ import pandas as pd
 from domain.signals.risk_return_signals import RiskReturnSignals
 from domain.signals.machine_learning_signals import MLPredictorSignalsState
 from models.signals_config import SignalsConfig
-from simulation.market_state import MarketState
+from domain.market_state import MarketState
 from domain.signals.registry import register_signal
 
 @register_signal("black_litterman", "Black Litterman", config_keys=("black_litterman",), order=70)

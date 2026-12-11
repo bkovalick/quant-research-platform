@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 
 from models.vix_basis_config import VixBasisConfig
-from simulation.market_state import MarketState
+from domain.market_state import MarketState
 from domain.signals.registry import register_signal
 
 @register_signal("vix_basis", "VIX Basis", strategies=("vix_basis_strategy",),

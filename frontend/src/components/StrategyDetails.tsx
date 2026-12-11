@@ -6,11 +6,9 @@ import {
   YAxis,
   ResponsiveContainer,
   Tooltip,
-  ReferenceLine
 } from "recharts"
 import type { CSSProperties } from "react"
 import { getCachedSeries } from "../utils/metricsUtils"
-import { getCachedIcSeries } from "../utils/metricsUtils"
 import type { DateWindow } from "../utils/metricsUtils"
 
 const COLORS = [
@@ -44,14 +42,6 @@ export default function StrategyDetails({ runs, onWindowChange, dateWindow }: Pr
     })
     return Array.from(dateSet).sort()
   }, [runs])
-
-  const allIcDates = useMemo(() => {
-    const dateSet = new Set<string>()
-    runs.forEach(run => {
-      getCachedIcSeries(run).ic_series.forEach(p => dateSet.add(p.date))
-    })
-    return Array.from(dateSet).sort()
-  }, [runs])  
 
   // Build chart data — each run rebases to its own first available date
   const data = useMemo(() => {
@@ -95,34 +85,6 @@ export default function StrategyDetails({ runs, onWindowChange, dateWindow }: Pr
     })
   }, [runs, allDates, dateWindow])
 
-    // Build ic chart data — each run rebases to its own first available date
-  const icData = useMemo(() => {
-    const runMaps: Record<string, Record<string, number>> = {}
-    const rebaseDates: Record<string, string> = {}
-
-    runs.forEach(run => {
-      const map: Record<string, number> = {}
-      getCachedIcSeries(run).ic_series.forEach(p => { map[p.date] = p.value })
-      runMaps[run.run_id] = map
-      const sortedDates = Object.keys(map).sort()
-      rebaseDates[run.run_id] = dateWindow?.start
-        ? (sortedDates.find(d => d >= dateWindow.start) ?? sortedDates[0])
-        : sortedDates[0]
-    })
-
-    return allIcDates.map(date => {
-      const row: any = { date }
-      runs.forEach(run => {
-        const map = runMaps[run.run_id]
-        if (!map) return
-        const rebaseValue = map[rebaseDates[run.run_id]] ?? null
-        const currentValue = map[date] ?? null
-        if (rebaseValue && currentValue) row[run.run_id] = currentValue / rebaseValue
-      })
-      return row
-    })
-  }, [runs, allIcDates, dateWindow])
-
   // Downsample for chart rendering — max 500 points
   const chartData = useMemo(() => {
     if (data.length <= 500) return data
@@ -130,18 +92,11 @@ export default function StrategyDetails({ runs, onWindowChange, dateWindow }: Pr
     return data.filter((_: any, i: number) => i % step === 0 || i === data.length - 1)
   }, [data])
 
-  const icChartData = useMemo(() => {
-    if (icData.length <= 500) return icData
-    const step = Math.ceil(icData.length / 500)
-    return icData.filter((_: any, i: number) => i % step === 0 || i === icData.length - 1)
-  }, [icData])
 
   const visibleData = useMemo(() => {
     if (!dateWindow) return chartData
     return chartData.filter((d: any) => d.date >= dateWindow.start && d.date <= dateWindow.end)
   }, [chartData, dateWindow])
-
-  const icVisibleData = icChartData
 
   const getDateAtPct = (pct: number) => {
     const idx = Math.round(pct / 100 * (allDates.length - 1))

@@ -1,7 +1,7 @@
 import numpy as np
 
 from models.signals_config import SignalsConfig
-from simulation.market_state import MarketState
+from domain.market_state import MarketState
 from sklearn.covariance import LedoitWolf
 from domain.signals.signals import Signals
 from domain.signals.registry import register_signal

@@ -1,14 +1,19 @@
+from __future__ import annotations
+
 from datetime import datetime
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 import pandas as pd
 
 from models.market_config import MarketStateConfig
-from infrastructure.market_data_store import MarketDataStore
 from reference.market_metadata import MarketMetadata
 
+if TYPE_CHECKING:
+    # Type hints only: the domain layer doesn't import infrastructure at runtime.
+    from infrastructure.market_data_store import MarketDataStore
+
 class MarketState:
-    def __init__(self, 
-                 store: MarketDataStore, 
+    def __init__(self,
+                 store: MarketDataStore,
                  state_config: MarketStateConfig):
         """ Stores the current state of the market """
 

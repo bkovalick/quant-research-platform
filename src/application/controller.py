@@ -16,11 +16,11 @@ from utils.logging_config import setup_logging
 from application.experiment_runner import ExperimentRunner
 from application.progress import ProgressTracker, RunCancelled
 from application.result_export import experiment_ui_payload, save_experiment_files
-from reporting.report_generation import ExcelGenerator
+from application.excel_report import ExcelGenerator
 from models.experiment import Experiment
 from models.backtest_result import BacktestResult
 from models.strategy_run import StrategyRun
-from models.experiment_model import ExperimentModel
+from application.api_schemas import ExperimentModel
 from infrastructure.strategy_results_data_gateway import ExperimentMetaDataDataGateway, save_experiment
 from domain.machine_learning.feature_builder import ALL_FEATURES, FEATURE_GROUPS
 from services.catalog import build_catalog

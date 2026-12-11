@@ -134,7 +134,6 @@ export default function App() {
                 />           
                 <AnalysisPanel
                   runs={runs}
-                  selectedRun={selectedRun}
                   dateWindow={dateWindow}
                 />
                 <StatisticalEvidence

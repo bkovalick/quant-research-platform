@@ -4,7 +4,7 @@ from statsmodels.tsa.stattools import coint
 from typing import Dict, List, Tuple
 
 from models.pairs_trading_config import PairsTradingConfig
-from simulation.market_state import MarketState
+from domain.market_state import MarketState
 from domain.signals.registry import register_signal
 
 MIN_OBSERVATIONS = 30

@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 from arch import arch_model
 from models.signals_config import SignalsConfig
-from simulation.market_state import MarketState
+from domain.market_state import MarketState
 from domain.signals.registry import register_signal
 
 MIN_OMEGA = 1e-6          # pct^2 per day
