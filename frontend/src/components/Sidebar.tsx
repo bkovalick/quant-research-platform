@@ -1357,7 +1357,7 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                           <div style={blHeader}>
                             <span style={blLabel}>
                               {labelText}
-                              <span title={tooltip} style={{ marginLeft: 3, color: "#58a6ff", cursor: "help", fontSize: 11 }}>ⓘ</span>
+                              <span className="tip" data-tip={tooltip} aria-label={tooltip}>?</span>
                             </span>
                             <button style={blAddBtn} onClick={addConstraint}>+ Add</button>
                           </div>
