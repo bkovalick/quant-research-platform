@@ -7,13 +7,60 @@
   box-sizing: border-box;
 }
 
+/* Design tokens. Components use these through var(--name) instead of raw values,
+   so a colour or size changes in one place. Chart series colours stay in
+   utils/strategyColors.ts: SVG attributes can't read CSS variables. */
 :root {
+  /* surfaces */
+  --bg: #0d1117;
+  --surface: #161b22;
+  --surface-2: #21262d;
+  --border: #30363d;
+  --border-muted: #2a2f3a;
+
+  /* text */
+  --text: #e6edf3;
+  --text-2: #c9d1d9;
+  --text-muted: #8b949e;
+  --text-faint: #6e7681;
+  --text-disabled: #484f58;
+
+  /* intent */
+  --accent: #388bfd;
+  --accent-strong: #1f6feb;
+  --link: #58a6ff;
+  --success: #3fb950;
+  --success-bright: #56d364;
+  --success-strong: #238636;
+  --success-bg: #0f2b14;
+  --danger: #f85149;
+  --danger-border: #6e3535;
+  --danger-bg: #2d1215;
+  --warning: #d29922;
+  --purple: #a371f7;
+
+  /* type scale: 11 is the floor, for labels only */
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-lg: 15px;
+  --fs-xl: 17px;
+
+  --radius: 6px;
+  --radius-sm: 4px;
+
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace;
+
   color-scheme: dark;
-  background-color: #0d1117;
+  background-color: var(--bg);
+  font-family: var(--font);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  /* digits all the same width, so figures line up in columns */
+  font-variant-numeric: tabular-nums;
 }
 
 html,
@@ -24,7 +71,108 @@ body,
   min-height: 100vh;
 }
 
-button {
+button,
+input,
+select,
+textarea {
   font-family: inherit;
+  font-variant-numeric: inherit;
+}
+
+button {
   cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* Interactive feedback that inline styles can't express. */
+button:not(:disabled):hover {
+  filter: brightness(1.15);
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Number fields: no browser spinners; the unit suffix sits where they were. */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Selects: one look everywhere instead of the OS control. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 26px !important;
+  /* !important: components set `background:` inline, which would otherwise wipe the arrow */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238b949e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 9px center !important;
+  cursor: pointer;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator {
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+/* Tooltip: <span class="tip" data-tip="...">. Shows at once, styled like the app,
+   unlike the browser's title popup. */
+.tip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  margin-left: 4px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+  vertical-align: middle;
+}
+.tip:hover {
+  color: var(--text);
+  border-color: var(--text-muted);
+}
+.tip:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-30%);
+  width: max-content;
+  max-width: 260px;
+  padding: 6px 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  z-index: 100;
+  pointer-events: none;
 }

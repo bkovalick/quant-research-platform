@@ -5,6 +5,7 @@ import {
 } from "recharts"
 import { periodReturns, partialYears } from "../utils/periodReturns"
 import type { PeriodReturn, RunWithSeries } from "../utils/periodReturns"
+import { formatStrategyName } from "../utils/strategyName"
 
 interface YearRow { year: string; strategy: number; benchmark: number | null }
 
@@ -52,13 +53,13 @@ export default function CalendarReturns({ run, color, benchmarkColor }: {
   if (!run || monthly.length === 0) return null
 
   const partial = partialYears(monthly)
-  const name = (run.strategy_name ?? "").replace(/_/g, " ")
+  const name = formatStrategyName(run.strategy_name)
 
   return (
     <section style={container}>
       <div style={headerBar}>
         <span style={headerLabel}>Calendar Returns</span>
-        <span style={{ ...headerStrategy, ...MONO }}>{name}</span>
+        <span style={headerStrategy}>{name}</span>
       </div>
       <div style={body}>
         <MonthlyHeatmap monthly={monthly} yearly={yearly} benchMonthly={benchMonthly} partial={partial} />
@@ -311,10 +312,10 @@ function mixOklab(from: string, to: string, t: number): string {
 /* ---------------- styles ---------------- */
 
 const container: CSSProperties = {
-  background: "#161b22", borderRadius: 8, border: "1px solid #2a2f3a", overflow: "hidden", marginTop: 16,
+  background: "var(--surface)", borderRadius: "var(--radius)", border: "1px solid var(--border-muted)", overflow: "hidden", marginTop: 16,
 }
 const headerBar: CSSProperties = {
-  background: "#0d1117", borderBottom: "1px solid #2a2f3a", padding: "10px 16px",
+  background: "var(--bg)", borderBottom: "1px solid var(--border-muted)", padding: "10px 16px",
   display: "flex", alignItems: "center", justifyContent: "space-between",
 }
 const headerLabel: CSSProperties = { fontSize: 12, fontWeight: 600, color: COLOR.inkPrimary, letterSpacing: "0.3px" }
@@ -322,7 +323,7 @@ const headerStrategy: CSSProperties = { fontSize: 11, color: COLOR.inkSecondary 
 const body: CSSProperties = {
   display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(440px, 1fr))", gap: 12, padding: "14px 16px",
 }
-const card: CSSProperties = { border: "1px solid #21262d", borderRadius: 6, padding: "12px 14px", minWidth: 0 }
+const card: CSSProperties = { border: "1px solid var(--surface-2)", borderRadius: "var(--radius)", padding: "12px 14px", minWidth: 0 }
 const cardHead: CSSProperties = {
   display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 10,
 }
@@ -334,7 +335,7 @@ const scroller: CSSProperties = { overflowX: "auto", maxHeight: 420, overflowY: 
 const heatTable: CSSProperties = { borderCollapse: "separate", borderSpacing: 2, width: "100%", minWidth: 480 }
 const heatTh: CSSProperties = {
   fontSize: 9.5, fontWeight: 600, color: COLOR.inkSecondary, textAlign: "center",
-  padding: "0 0 4px", position: "sticky", top: 0, background: "#161b22",
+  padding: "0 0 4px", position: "sticky", top: 0, background: "var(--surface)",
 }
 const heatCell: CSSProperties = {
   fontSize: 10, textAlign: "center", padding: "4px 2px", borderRadius: 2, cursor: "default", minWidth: 28,
@@ -353,7 +354,7 @@ const legendSwatch: CSSProperties = { width: 8, height: 8, borderRadius: 2, flex
 
 const tooltip: CSSProperties = {
   position: "absolute", transform: "translate(-50%, calc(-100% - 6px))", pointerEvents: "none", zIndex: 5,
-  background: "#0d1117", border: "1px solid #30363d", borderRadius: 6, padding: "8px 10px",
+  background: "var(--bg)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "8px 10px",
   boxShadow: "0 4px 16px rgba(0,0,0,0.5)", minWidth: 150,
 }
 const tooltipTitle: CSSProperties = { fontSize: 11, fontWeight: 600, color: COLOR.inkPrimary, marginBottom: 4 }

@@ -10,6 +10,8 @@ import {
 import type { CSSProperties } from "react"
 import { getCachedSeries } from "../utils/metricsUtils"
 import type { DateWindow } from "../utils/metricsUtils"
+import { button } from "../utils/ui"
+import { formatStrategyName } from "../utils/strategyName"
 
 const COLORS = [
   "#3fb950",
@@ -192,10 +194,10 @@ export default function StrategyDetails({ runs, onWindowChange, dateWindow }: Pr
                 if (!active || !payload?.length) return null
                 return (
                   <div style={{
-                    background: "#161b22", border: "1px solid #2a2f3a",
-                    padding: "8px 12px", fontSize: 12, borderRadius: 6
+                    background: "var(--surface)", border: "1px solid var(--border-muted)",
+                    padding: "8px 12px", fontSize: 12, borderRadius: "var(--radius)"
                   }}>
-                    <div style={{ color: "#8b949e", marginBottom: 6 }}>{formatDate(label)}</div>
+                    <div style={{ color: "var(--text-muted)", marginBottom: 6 }}>{formatDate(label)}</div>
                     {payload.map((entry: any) => {
                       const run = runs.find((r: any) => r.run_id === entry.dataKey)
                       const name = run ? formatStrategyName(run.strategy_name) : entry.dataKey
@@ -237,7 +239,7 @@ export default function StrategyDetails({ runs, onWindowChange, dateWindow }: Pr
           <div style={{
             position: "absolute",
             height: 4,
-            background: "#238636",
+            background: "var(--success-strong)",
             borderRadius: 2,
             pointerEvents: "none",
             zIndex: 2,
@@ -279,28 +281,21 @@ function formatDate(d: string): string {
   return new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "short" })
 }
 
-function formatStrategyName(name: string) {
-  return name.replace("_portfolio", "").replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase())
-}
-
 const container: CSSProperties = {
-  background: "#161b22", borderRadius: 8,
-  border: "1px solid #2a2f3a", overflow: "hidden", marginTop: 16
+  background: "var(--surface)", borderRadius: "var(--radius)",
+  border: "1px solid var(--border-muted)", overflow: "hidden", marginTop: 16
 }
 const headerBar: CSSProperties = {
-  background: "#0d1117", borderBottom: "1px solid #2a2f3a",
+  background: "var(--bg)", borderBottom: "1px solid var(--border-muted)",
   padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between"
 }
 const headerLabel: CSSProperties = {
-  fontSize: 12, fontWeight: 600, color: "#e6edf3", letterSpacing: "0.3px"
+  fontSize: 12, fontWeight: 600, color: "var(--text)", letterSpacing: "0.3px"
 }
-const windowBadge: CSSProperties = { fontSize: 11, color: "#388bfd", fontWeight: 600 }
-const rebaseNote: CSSProperties = { fontSize: 10, color: "#8b949e", fontStyle: "italic" }
-const resetBtn: CSSProperties = {
-  background: "none", border: "1px solid #30363d", borderRadius: 3,
-  color: "#8b949e", fontSize: 10, cursor: "pointer", padding: "1px 8px"
-}
-const hintText: CSSProperties = { fontSize: 10, color: "#8b949e", fontStyle: "italic" }
+const windowBadge: CSSProperties = { fontSize: 11, color: "var(--accent)", fontWeight: 600 }
+const rebaseNote: CSSProperties = { fontSize: 10, color: "var(--text-muted)", fontStyle: "italic" }
+const resetBtn: CSSProperties = button("subtle", "sm")
+const hintText: CSSProperties = { fontSize: 10, color: "var(--text-muted)", fontStyle: "italic" }
 const sliderContainer: CSSProperties = { padding: "16px 20px 4px" }
 const sliderTrackWrapper: CSSProperties = {
   position: "relative",
@@ -314,7 +309,7 @@ const sliderTrackBg: CSSProperties = {
   transform: "translateY(-50%)",
   width: "100%",
   height: 4,
-  background: "#2a2f3a",
+  background: "var(--border-muted)",
   borderRadius: 2,
   pointerEvents: "none",
   zIndex: 1
@@ -326,8 +321,8 @@ const thumbStyle: CSSProperties = {
   width: 16,
   height: 16,
   borderRadius: "50%",
-  background: "#388bfd",
-  border: "2px solid #0d1117",
+  background: "var(--accent)",
+  border: "2px solid var(--bg)",
   cursor: "grab",
   zIndex: 5,
   boxSizing: "border-box"
@@ -335,11 +330,11 @@ const thumbStyle: CSSProperties = {
 const sliderLabels: CSSProperties = {
   display: "flex", justifyContent: "space-between", marginTop: 6
 }
-const sliderLabelText: CSSProperties = { fontSize: 10, color: "#8b949e" }
+const sliderLabelText: CSSProperties = { fontSize: 10, color: "var(--text-muted)" }
 const legendContainer: CSSProperties = {
   display: "flex", justifyContent: "center", alignItems: "center",
   gap: 24, padding: "10px 16px", flexWrap: "wrap"
 }
 const legendItem: CSSProperties = { display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }
 const legendDot: CSSProperties = { width: 8, height: 8, borderRadius: "50%", display: "inline-block" }
-const legendText: CSSProperties = { fontSize: 11, color: "#8b949e" }
+const legendText: CSSProperties = { fontSize: 11, color: "var(--text-muted)" }

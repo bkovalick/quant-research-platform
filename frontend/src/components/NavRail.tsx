@@ -154,8 +154,8 @@ const rail: CSSProperties = {
   display: "flex",
   flexDirection: "column",
   alignItems: "stretch",
-  background: "#0d1117",
-  borderRight: "1px solid #2a2f3a",
+  background: "var(--bg)",
+  borderRight: "1px solid var(--border-muted)",
   padding: "10px 8px",
   transition: "width 160ms ease",
   flexShrink: 0,
@@ -168,8 +168,8 @@ const rail: CSSProperties = {
 }
 const toggleBtn: CSSProperties = {
   background: "none",
-  border: "1px solid #2a2f3a",
-  borderRadius: 6,
+  border: "1px solid var(--border-muted)",
+  borderRadius: "var(--radius)",
   height: 28,
   cursor: "pointer",
   display: "flex",
@@ -183,8 +183,8 @@ const item: CSSProperties = {
   gap: 10,
   background: "none",
   border: "none",
-  borderRadius: 6,
-  color: "#8b949e",
+  borderRadius: "var(--radius)",
+  color: "var(--text-muted)",
   height: 36,
   padding: "0 10px",
   marginBottom: 2,
@@ -193,8 +193,8 @@ const item: CSSProperties = {
   width: "100%",
   boxSizing: "border-box",
 }
-const itemActive: CSSProperties = { color: "#e6edf3", background: "#161b22" }
-const itemDisabled: CSSProperties = { color: "#484f58", cursor: "default" }
+const itemActive: CSSProperties = { color: "var(--text)", background: "var(--surface)" }
+const itemDisabled: CSSProperties = { color: "var(--text-disabled)", cursor: "default" }
 const itemLabel: CSSProperties = { whiteSpace: "nowrap", overflow: "hidden" }
 const activeBar: CSSProperties = {
   position: "absolute",
@@ -202,7 +202,7 @@ const activeBar: CSSProperties = {
   top: 8,
   bottom: 8,
   width: 2,
-  background: "#3fb950",
+  background: "var(--success)",
   borderRadius: 1,
 }
 const badgeStyle: CSSProperties = {
@@ -210,8 +210,8 @@ const badgeStyle: CSSProperties = {
   fontSize: 9,
   letterSpacing: "0.5px",
   textTransform: "uppercase",
-  color: "#484f58",
-  border: "1px solid #2a2f3a",
-  borderRadius: 3,
+  color: "var(--text-disabled)",
+  border: "1px solid var(--border-muted)",
+  borderRadius: "var(--radius-sm)",
   padding: "1px 5px",
 }

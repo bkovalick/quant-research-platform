@@ -118,3 +118,25 @@ export async function runExperimentWithProgress(
   const { data: experiment } = await axios.get(`${API}/experiments/${jobId}/result`)
   return { experiment, save: progress.save }
 }
+
+export interface UploadedPriceCsv {
+  path: string
+  tickers: string[]
+  start: string
+  end: string
+  rows: number
+}
+
+/** Send a price CSV picked in the browser to the backend, which stores it and returns its path. */
+export async function uploadPriceCsv(file: File): Promise<UploadedPriceCsv> {
+  try {
+    const { data } = await axios.post<UploadedPriceCsv>(`${API}/price-csv`, await file.text(), {
+      params: { filename: file.name },
+      headers: { "Content-Type": "text/csv" },
+    })
+    return data
+  } catch (err) {
+    const detail = axios.isAxiosError(err) ? err.response?.data?.detail : undefined
+    throw new Error(detail ?? `Could not upload ${file.name}: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}

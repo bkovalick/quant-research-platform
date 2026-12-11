@@ -174,7 +174,7 @@ class FundamentalDataGateway:
 
         rows["metric"] = name
         rows["value"] = rows["numeric_value"]
-        rows["days"] = (rows["period_end"] - rows["period_start"]).days
+        rows["days"] = (rows["period_end"] - rows["period_start"]).dt.days
         rows["_tag_rank"] = rows["concept"].map({tag: i for i, tag in enumerate(tags)})
         rows = (rows.sort_values(["filing_date", "_tag_rank"], kind="stable")
                     .drop_duplicates(subset=["period_start", "period_end"], keep="first")
@@ -190,8 +190,8 @@ class FundamentalDataGateway:
             if metric_rows.empty:
                 continue
 
-            sorted_by_filing_date = metric_rows.sort_values(by=["filing_date"])
-            for filing_date in sorted_by_filing_date:
+            metric_rows = metric_rows.sort_values(by=["filing_date"])
+            for row in metric_rows:
                 pass
                 
         return rows

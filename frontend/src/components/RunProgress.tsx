@@ -1,5 +1,7 @@
 import type { CSSProperties } from "react"
 import type { RunProgress as Progress, StrategyProgress } from "../utils/runExperiment"
+import { button } from "../utils/ui"
+import { formatStrategyName } from "../utils/strategyName"
 
 const PHASE_LABEL: Record<StrategyProgress["phase"], string> = {
   queued: "Queued",
@@ -47,7 +49,7 @@ export default function RunProgress({ progress, onStop }: { progress: Progress; 
         {progress.strategies.map(s => (
           <div key={s.name} style={row}>
             <div style={rowTop}>
-              <span style={name} title={s.name}>{s.name.replace(/_/g, " ")}</span>
+              <span style={name} title={s.name}>{formatStrategyName(s.name)}</span>
               <span style={{ ...phaseStyle, color: phaseColor(s.phase) }}>{PHASE_LABEL[s.phase]}</span>
             </div>
             <Bar pct={s.pct} failed={s.phase === "failed"} thin />
@@ -73,7 +75,7 @@ function Bar({ pct, failed, thin }: { pct: number; failed?: boolean; thin?: bool
       <div style={{
         ...fill,
         width: `${Math.max(0, Math.min(100, pct))}%`,
-        background: failed ? "#f85149" : "#388bfd",
+        background: failed ? "var(--danger)" : "var(--accent)",
       }} />
     </div>
   )
@@ -93,23 +95,20 @@ function formatSeconds(s: number) {
 }
 
 const panel: CSSProperties = {
-  marginTop: 8, padding: "10px 10px 6px", background: "#0d1117",
-  border: "1px solid #21262d", borderRadius: 6,
+  marginTop: 8, padding: "10px 10px 6px", background: "var(--bg)",
+  border: "1px solid var(--surface-2)", borderRadius: "var(--radius)",
 }
 const header: CSSProperties = { display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6 }
 const headerRight: CSSProperties = { display: "flex", alignItems: "baseline", gap: 8 }
-const stopButton: CSSProperties = {
-  padding: "2px 8px", background: "transparent", border: "1px solid #f85149", color: "#f85149",
-  borderRadius: 4, fontSize: 10.5, fontWeight: 600, cursor: "pointer",
-}
-const headlineStyle: CSSProperties = { fontSize: 12, fontWeight: 600, color: "#e6edf3" }
-const num: CSSProperties = { fontSize: 10.5, color: "#8b949e", fontVariantNumeric: "tabular-nums" }
-const track: CSSProperties = { background: "#21262d", borderRadius: 3, overflow: "hidden" }
+const stopButton: CSSProperties = button("danger", "sm")
+const headlineStyle: CSSProperties = { fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text)" }
+const num: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--text-muted)", fontVariantNumeric: "tabular-nums" }
+const track: CSSProperties = { background: "var(--surface-2)", borderRadius: "var(--radius-sm)", overflow: "hidden" }
 const fill: CSSProperties = { height: "100%", transition: "width 400ms linear" }
 const list: CSSProperties = { display: "flex", flexDirection: "column", gap: 8, marginTop: 10, maxHeight: 260, overflowY: "auto" }
 const row: CSSProperties = { display: "flex", flexDirection: "column", gap: 3 }
 const rowTop: CSSProperties = { display: "flex", justifyContent: "space-between", gap: 8 }
-const name: CSSProperties = { fontSize: 11, color: "#c9d1d9", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }
-const phaseStyle: CSSProperties = { fontSize: 10.5, flexShrink: 0 }
+const name: CSSProperties = { fontSize: "var(--fs-sm)", color: "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }
+const phaseStyle: CSSProperties = { fontSize: "var(--fs-xs)", flexShrink: 0 }
 const rowMeta: CSSProperties = { display: "flex", justifyContent: "space-between" }
-const errorText: CSSProperties = { fontSize: 10.5, color: "#f85149", whiteSpace: "pre-wrap" }
+const errorText: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--danger)", whiteSpace: "pre-wrap" }

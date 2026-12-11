@@ -23,7 +23,7 @@ export default function Switch({ checked, onChange, label, description, disabled
         <span style={labelStyle}>{label}</span>
         {description && <span style={descriptionStyle}>{description}</span>}
       </span>
-      <span style={{ ...track, background: checked ? "#1f6feb" : "#30363d" }} aria-hidden>
+      <span style={{ ...track, background: checked ? "var(--accent-strong)" : "var(--border)" }} aria-hidden>
         <span style={{ ...thumb, transform: checked ? "translateX(14px)" : "translateX(0)" }} />
       </span>
     </button>
@@ -32,18 +32,18 @@ export default function Switch({ checked, onChange, label, description, disabled
 
 const row: CSSProperties = {
   display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12,
-  width: "100%", padding: "8px 10px", background: "#0d1117",
-  border: "1px solid #21262d", borderRadius: 6, textAlign: "left",
+  width: "100%", padding: "8px 10px", background: "var(--bg)",
+  border: "1px solid var(--surface-2)", borderRadius: "var(--radius)", textAlign: "left",
   font: "inherit", color: "inherit",
 }
 const text: CSSProperties = { display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }
-const labelStyle: CSSProperties = { fontSize: 12, fontWeight: 600, color: "#e6edf3" }
+const labelStyle: CSSProperties = { fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text)" }
 const descriptionStyle: CSSProperties = {
-  fontSize: 10.5, color: "#8b949e", lineHeight: 1.4,
+  fontSize: "var(--fs-xs)", color: "var(--text-muted)", lineHeight: 1.4,
   overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
 }
 const track: CSSProperties = {
-  position: "relative", flexShrink: 0, width: 30, height: 16, borderRadius: 8,
+  position: "relative", flexShrink: 0, width: 30, height: 16, borderRadius: "var(--radius)",
   transition: "background 150ms ease",
 }
 const thumb: CSSProperties = {

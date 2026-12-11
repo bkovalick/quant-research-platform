@@ -30,3 +30,15 @@ class ExperimentModel(BaseModel):
     experiment_id: str
     market_config: Dict[str, Any]
     strategy_runs: List[StrategyRunModel]
+
+class ComputeSummaryRequest(BaseModel):
+    """One run's series over a date window. Every list lines up with `dates`; null values are allowed
+    (the UI sends NaN as null). The config blocks are the raw dicts from the experiment config."""
+    dates: List[str]
+    returns: List[Optional[float]]
+    turnover: List[Optional[float]]
+    benchmark_returns: List[Optional[float]]
+    trading_costs: Optional[List[Optional[float]]] = None
+    market_store_config: Dict[str, Any]
+    market_state_config: Dict[str, Any]
+    warmup_periods: int = 0
