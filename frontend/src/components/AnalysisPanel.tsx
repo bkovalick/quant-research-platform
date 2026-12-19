@@ -5,7 +5,7 @@ import {
   ResponsiveContainer, Tooltip,
   BarChart, Bar, XAxis, YAxis, Cell, Legend
 } from "recharts"
-import { getEffectiveSummary } from "../utils/metricsUtils"
+import { useEffectiveSummary } from "../utils/metricsUtils"
 import type { DateWindow } from "../utils/metricsUtils"
 import { formatStrategyName } from "../utils/strategyName"
 
@@ -73,16 +73,7 @@ export default function AnalysisPanel({ runs, dateWindow }: Props) {
 
   if (!runs || runs.length === 0) return null
 
-  // Precompute effective summaries for all runs
-  const effectiveSummaries = useMemo(() => {
-    const map: Record<string, any> = {}
-    runs.forEach(run => {
-      map[run.run_id] = getEffectiveSummary(run, dateWindow)
-    })
-    return map
-  }, [runs, dateWindow])
-
-  // Inject effective summaries back into run objects for sub-components
+  const effectiveSummaries = useEffectiveSummary(runs, dateWindow)
   const enrichedRuns = runs.map(run => ({
     ...run,
     effectiveSummary: effectiveSummaries[run.run_id]

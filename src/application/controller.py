@@ -55,6 +55,7 @@ app.add_middleware(
 
 @app.post("/run-experiment")
 def run_experiment(config: dict = Body(...)):
+    """Start a new experiment with the given configuration."""
     logger.info(f"Received experiment configuration: {config}")
     runner = ExperimentRunner(config)
     experiment_results = runner.run()
@@ -62,6 +63,7 @@ def run_experiment(config: dict = Body(...)):
 
 @app.post("/run-experiment-parallel")
 def run_experiment_parallel(config: dict = Body(...)):
+    """Start a new experiment with parallel execution using the given configuration."""
     logger.info(f"Received experiment configuration: {config}")
     runner = ExperimentRunner(config)
     experiment_results = runner.run_parallel()
@@ -75,6 +77,7 @@ def _resolve_db(config: Optional[dict] = None) -> str:
 
 @app.post("/save-experiment")
 def save_experiment_endpoint(experiment: Experiment, config: dict = Body(...)):
+    """Save an experiment to the specified database and return its ID and database path."""
     resolved_db = _resolve_db(config)
     save_experiment(experiment, resolved_db)
     return {"experiment_id": experiment.experiment_id, "database": resolved_db}
@@ -90,6 +93,7 @@ _JOBS_LOCK = threading.Lock()
 _MAX_JOBS = 20
 
 def _run_job(job: _Job, config: dict, parallel: bool, max_workers: int, persist: bool) -> None:
+    """Execute an experiment job, handling parallel execution, progress tracking, and persistence."""
     try:
         runner = ExperimentRunner(config)
         experiment = (runner.run_parallel(job.tracker, max_workers=max_workers, cancel_event=job.cancel)
@@ -126,6 +130,7 @@ def _run_job(job: _Job, config: dict, parallel: bool, max_workers: int, persist:
     job.tracker.set_status("done")
 
 def _get_job(job_id: str) -> _Job:
+    """Retrieve a job by its ID, raising a 404 error if not found."""
     with _JOBS_LOCK:
         job = _JOBS.get(job_id)
     if job is None:
@@ -134,9 +139,7 @@ def _get_job(job_id: str) -> _Job:
 
 @app.post("/price-csv")
 async def upload_price_csv(request: Request, filename: str = "prices.csv"):
-    """Store a price CSV picked in the browser and return the path to put in data_source.
-    The file is the raw request body. It's named by content hash, so uploading the same
-    file again reuses the same path (and the same in-process market store)."""
+    """Upload a price CSV file and return its storage path and metadata."""
     content = await request.body()
     if not content:
         raise HTTPException(status_code=400, detail="The CSV file is empty")
@@ -166,6 +169,7 @@ async def upload_price_csv(request: Request, filename: str = "prices.csv"):
 
 @app.post("/experiments")
 def start_experiment(config: dict = Body(...), parallel: bool = False, max_workers: int = 2, persist: bool = False):
+    """Start a new experiment with the given configuration."""
     max_workers = max(1, min(max_workers, MAX_PARALLEL_WORKERS))
     names = [s.get("name", f"strategy_{i}") for i, s in enumerate(config.get("strategies", []))]
     job_id = str(uuid.uuid4())
@@ -182,13 +186,12 @@ def start_experiment(config: dict = Body(...), parallel: bool = False, max_worke
 
 @app.get("/experiments/{job_id}")
 def experiment_progress(job_id: str):
+    """Get the progress of a running experiment."""
     return {"job_id": job_id, **_get_job(job_id).tracker.snapshot()}
 
 @app.post("/experiments/{job_id}/cancel")
 def cancel_experiment(job_id: str):
-    """Ask a running job to stop. Strategies stop at their next progress report (a data
-    download in progress finishes first); the job then ends as "cancelled". Once results
-    are being finalized or saved the run can no longer be stopped, and this is a no-op."""
+    """Ask a running job to stop."""
     job = _get_job(job_id)
     if job.tracker.status == "running":
         job.cancel.set()
@@ -197,23 +200,15 @@ def cancel_experiment(job_id: str):
 
 @app.get("/experiments/{job_id}/result")
 def experiment_result(job_id: str):
+    """Get the result of a completed experiment."""
     job = _get_job(job_id)
     if job.tracker.status != "done" or job.result is None:
         raise HTTPException(status_code=409, detail=f"Job {job_id} is {job.tracker.status}")
     return job.result
 
-@app.get("/ml-features")
-def ml_features():
-    """Features the ML signal supports, grouped by what they need, and the default set."""
-    return {"groups": FEATURE_GROUPS, "default": ALL_FEATURES}
-
-@app.get("/catalog")
-def catalog():
-    """Registered signals and strategy types, and which signals each strategy accepts."""
-    return build_catalog()
-
 @app.post("/download")
 def download(body: ExperimentModel = Body(...)):
+    """Download the backtest report for a given experiment."""
     logger.info(f"Downloading backtest report for experiment ID: {body.experiment_id}")
     experiment = Experiment(
         experiment_id=body.experiment_id,
@@ -255,7 +250,7 @@ def list_experiments() -> list[Experiment]:
         return gateway.list_of_experiments() or []
 
 @app.post("/compute_summary")
-def compute_summary(request: ComputeSummaryRequest):
+def compute_summary(request: ComputeSummaryRequest) -> dict:
     """Compute summary performance metrics for the portfolio based on the provided returns, turnover, and benchmark returns."""
     lengths = {
         "returns": len(request.returns),
@@ -268,7 +263,6 @@ def compute_summary(request: ComputeSummaryRequest):
     if not request.dates or mismatched:
         raise HTTPException(status_code=400, detail=f"Series must be non-empty and match dates in length: {mismatched}")
 
-    # The raw config dicts go through from_dict so derived values (annual_trading_days) and defaults match a real run.
     market_store_config = MarketStoreConfig.from_dict(request.market_store_config)
     try:
         market_state_config = MarketStateConfig.from_dict(request.market_state_config)
@@ -278,6 +272,12 @@ def compute_summary(request: ComputeSummaryRequest):
     risk_free_rate = market_store_config.risk_free_rate
     if risk_free_rate is None or risk_free_rate < 0:
         raise HTTPException(status_code=400, detail="Risk Free Rate cannot be none and must be greater than or equal to 0")
+
+    warmup_periods = request.warmup_periods
+    if request.window_offset is not None:
+        if request.window_offset < 0:
+            raise HTTPException(status_code=400, detail="window_offset must be non-negative")
+        warmup_periods = max(0, market_state_config.lookback_window - request.window_offset)
 
     index = pd.to_datetime(request.dates)
     def to_series(values: list) -> pd.Series:
@@ -291,10 +291,19 @@ def compute_summary(request: ComputeSummaryRequest):
             benchmark_returns=to_series(request.benchmark_returns),
             risk_free_rate=risk_free_rate,
             annual_trading_days=market_state_config.annual_trading_days,
-            warmup_periods=request.warmup_periods,
+            warmup_periods=warmup_periods,
             trading_costs=to_series(request.trading_costs) if request.trading_costs is not None else None,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    # NaN isn't valid JSON (short windows give NaN skew, kurtosis, ...); send it as null like the run results do.
     return _sanitize_dict(summary)
+
+@app.get("/ml-features")
+def ml_features():
+    """Features the ML signal supports, grouped by what they need, and the default set."""
+    return {"groups": FEATURE_GROUPS, "default": ALL_FEATURES}
+
+@app.get("/catalog")
+def catalog():
+    """Get the catalog of registered signals and strategy types, and which signals each strategy accepts."""
+    return build_catalog()

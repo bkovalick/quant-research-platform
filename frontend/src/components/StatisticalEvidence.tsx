@@ -4,7 +4,7 @@ import {
   ResponsiveContainer, BarChart, Bar, Cell, XAxis, YAxis,
   LineChart, Line, ReferenceLine, Tooltip,
 } from "recharts"
-import { deserializeToArray, getCachedIcSeries, getEffectiveSummary } from "../utils/metricsUtils"
+import { deserializeToArray, getCachedIcSeries, useEffectiveSummary } from "../utils/metricsUtils"
 import type { DateWindow } from "../utils/metricsUtils"
 import { formatStrategyName } from "../utils/strategyName"
 
@@ -50,6 +50,8 @@ const MONO: CSSProperties = {
 }
 
 export default function StatisticalEvidence({ run, dateWindow }: Props) {
+  const runList = useMemo(() => [run], [run]) 
+  const effectiveSummaries = useEffectiveSummary(runList, dateWindow)
   if (!run) {
     return (
       <section style={container}>
@@ -58,6 +60,7 @@ export default function StatisticalEvidence({ run, dateWindow }: Props) {
       </section>
     )
   }
+  const summary = effectiveSummaries[run.run_id]
 
   const statistics = run.statistics ?? {}
   const monitoringStats = run.monitoring_stats ?? {}
@@ -71,7 +74,7 @@ export default function StatisticalEvidence({ run, dateWindow }: Props) {
     factor_regression: statistics.factor_regression ?? monitoringStats.regression_summary,
     rolling_alpha: rollingAlpha
   }
-  const summary = getEffectiveSummary(run, dateWindow)
+  // const summary = useEffectiveSummary([run], dateWindow)[run.run_id]
 
   return (
     <section style={container}>

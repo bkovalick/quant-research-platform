@@ -1,4 +1,4 @@
-import { Component, useEffect, useState } from "react"
+import { Component, useEffect, useMemo, useState } from "react"
 import type { CSSProperties, ReactNode } from "react"
 
 import NavRail from "./components/NavRail"
@@ -23,16 +23,19 @@ interface Run { run_id: string; strategy_name: string; [key: string]: unknown }
 export default function App() {
   const [experiment, setExperiment] = useState<any>(null)
   const [page, setPage] = useState<Page>("results")
-  const [labOpen, setLabOpen] = useState(true)   // first visit: the Lab is the invitation
-
+  const [labOpen, setLabOpen] = useState(true)
   const [selectedRun, setSelectedRun] = useState<any>(null)
-  // Pinned runs are held as snapshots, not ids into the current experiment, so
-  // they survive the next run: the Lab skips them and their old result stays on
-  // the Results page alongside the new runs.
   const [pinnedRuns, setPinnedRuns] = useState<Run[]>([])
   const [dateWindow, setDateWindow] = useState<DateWindow | null>(null)
-
-  const experimentRuns: Run[] = experiment?.strategy_runs ?? []
+  const experimentRuns: Run[] = useMemo(() => {
+    const runs: any[] = experiment?.strategy_runs ?? []
+    const fallbackState = runs.find(r => r.strategy_config)?.strategy_config?.market_state_config
+    return runs.map(r => ({
+      ...r,
+      market_config: experiment.market_config ?? null,
+      market_state_config: r.strategy_config?.market_state_config ?? fallbackState
+    }))
+  }, [experiment])
   const experimentRunIds = new Set(experimentRuns.map(r => r.run_id))
   const carriedOver = pinnedRuns.filter(r => !experimentRunIds.has(r.run_id))
   const runs: Run[] = [...experimentRuns, ...carriedOver]     // RUNS-SOURCE

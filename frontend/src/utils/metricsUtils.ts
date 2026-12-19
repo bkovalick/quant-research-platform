@@ -1,3 +1,6 @@
+import { useEffect, useState } from "react"
+import { computeSummary, type ComputeSummaryRequest } from "./runExperiment"
+
 export interface ComputedMetrics {
   return: number | null
   volatility: number | null
@@ -246,22 +249,61 @@ export function computeMetrics(
 }
 
 /** Get effective summary for a run — recomputed if window set, original otherwise */
-export function getEffectiveSummary(run: any, window: DateWindow | null): any {
+export async function getEffectiveSummary(run: any, window: DateWindow | null): Promise<any> {
   if (!window) return run.result.summary
 
-  // Use cached deserialized series — avoids re-parsing on every render
   const cached = getCachedSeries(run)
-
   const slicedReturns = sliceSeries(cached.returns, window)
   const slicedTurnover = sliceSeries(cached.turnover, window)
-  const slicedWealth = sliceSeries(cached.wealth, window)
 
   if (slicedReturns.length < 2) return run.result.summary
 
-  const recomputed = computeMetrics(slicedReturns, slicedTurnover, slicedWealth)
+  const market_state_config = run.market_state_config
+  if (!market_state_config) return run.result.summary
+  
+  const market_store_config = run.market_config
+  if (!market_store_config) return run.result.summary
+
+  const dates = slicedReturns.map(p => p.date)
+  const alignTo = (series: { date: string; value: number }[]): (number | null)[] => {
+    const byDate = new Map(series.map(p => [p.date, p.value]))
+    return dates.map(d => byDate.get(d) ?? null)
+  }
+  const request: ComputeSummaryRequest = {
+    dates,
+    returns: slicedReturns.map(p => p.value),
+    turnover: alignTo(slicedTurnover),
+    benchmark_returns: alignTo(sliceSeries(cached.benchmark_returns, window)),
+    market_store_config,
+    market_state_config,
+    window_offset: cached.returns.findIndex(p => p.date >= window.start)
+  }
+  const recomputed = await computeSummary(request)
 
   return {
     ...run.result.summary,
     ...recomputed
   }
+}
+
+export function useEffectiveSummary(runs: any[], window: DateWindow | null): Record<string, any> {
+  // 1. Latest summary for each run id
+  const [summaries, setSummaries] = useState<Record<string, any>>({})
+
+  // 2. Fetch effective summaries for all runs whenever the window changes
+  useEffect(() => {
+    if(!window) return
+    let cancelled = false
+    
+    Promise.all(runs.map(async run => [run.run_id, await getEffectiveSummary(run, window)] as const))
+      .then(results => {
+        if (!cancelled) setSummaries(Object.fromEntries(results)) // 3. triggers a re-render with the new summaries for all runs
+      })
+      .catch(() => {})
+    return () => { cancelled = true } // 4. cleanup function to cancel any ongoing requests if the component unmounts or dependencies change
+      
+  }, [runs, window?.start, window?.end])
+
+  // 5. Return the effective summaries aligned with the original run order
+  return Object.fromEntries(runs.map(run => [run.run_id, (window && summaries[run.run_id]) || run.result.summary]))
 }

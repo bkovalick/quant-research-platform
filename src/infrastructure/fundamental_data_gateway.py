@@ -10,7 +10,7 @@ from infrastructure.market_data_cache import MarketDataCache, _atomic_write, cac
 
 logger = logging.getLogger(__name__)
 
-CACHE_MAX_AGE_DAYS = 7
+CACHE_MAX_AGE_DAYS = 30
 
 COLUMNS = ["ticker", "metric", "concept", "period_start", "period_end", "filing_date",
            "value", "unit", "fiscal_year", "fiscal_period", "form_type"]

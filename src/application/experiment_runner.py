@@ -32,7 +32,6 @@ from infrastructure.csv_market_data_gateway import CsvMarketDataGateway
 from infrastructure.market_data_gateway import MarketDataGateway
 from infrastructure.fundamental_data_gateway import FundamentalDataGateway
 from infrastructure.market_data_store import MarketDataStore
-from infrastructure.market_data_cache import cache_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -262,16 +261,14 @@ class ExperimentRunner:
 
     def run_parallel(self, progress: Optional[ProgressCallback] = None, max_workers: Optional[int] = None,
                      cancel_event: Optional[threading.Event] = None) -> Experiment:
-        """Run the experiment in parallel using the specified number of workers.
-        Setting cancel_event drops queued strategies, stops running ones at their next
-        progress report, and raises RunCancelled once they have exited."""
+        """Run the experiment in parallel using the specified number of workers."""
         max_workers = max_workers or self.max_workers
         m_cfg = self._get_market_config()
         experiment = self._create_experiment(m_cfg)
         strategies = self.config["strategies"]
 
         logger.info(f"Running {len(strategies)} strategies in parallel with max_workers={max_workers}")
-        self._warm_market_cache(m_cfg)
+        get_market_store(m_cfg)
         needs_manager = progress is not None or cancel_event is not None
         manager = multiprocessing.Manager() if needs_manager else None
         drainer = None
@@ -279,7 +276,7 @@ class ExperimentRunner:
             worker_progress = None
             worker_cancel = None
             if manager is not None:
-                worker_cancel = manager.Event()  # the worker processes' view of cancel_event
+                worker_cancel = manager.Event()
             if progress is not None:
                 queue = manager.Queue()
                 worker_progress = QueueReporter(queue)
@@ -317,15 +314,6 @@ class ExperimentRunner:
         logger.info("Parallel experiment run complete with %s strategy runs", len(experiment.strategy_runs))
         print("Parallel experiment run complete with %s strategy runs" % len(experiment.strategy_runs))
         return experiment
-
-    @staticmethod
-    def _warm_market_cache(m_cfg: MarketStoreConfig) -> None:
-        """Download anything missing once, here, so workers only read from the on-disk cache
-        instead of all hitting yfinance at the same time."""
-        if "yfinance" not in (m_cfg.data_source or {}) or not cache_enabled():
-            return
-        tickers = list(dict.fromkeys([*m_cfg.tickers, m_cfg.benchmark]))
-        YFinanceMarketDataGateway().get_price_data(tickers, m_cfg.start_date, m_cfg.end_date)
 
     def _get_market_config(self) -> MarketStoreConfig:
         """Retrieve the market store configuration from the experiment configuration."""
