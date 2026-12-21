@@ -34,8 +34,6 @@ export default function StrategyDetails({ runs, onWindowChange, dateWindow }: Pr
   const trackRef = useRef<HTMLDivElement>(null)
   const dragging = useRef<"start" | "end" | null>(null)
 
-  if (!runs || runs.length === 0) return null
-
   // Build unified date index across all runs — uses cache, no repeated deserialization
   const allDates = useMemo(() => {
     const dateSet = new Set<string>()
@@ -99,6 +97,9 @@ export default function StrategyDetails({ runs, onWindowChange, dateWindow }: Pr
     if (!dateWindow) return chartData
     return chartData.filter((d: any) => d.date >= dateWindow.start && d.date <= dateWindow.end)
   }, [chartData, dateWindow])
+
+  // Must stay below every hook: React needs the same hooks to run on every render
+  if (runs.length === 0) return null
 
   const getDateAtPct = (pct: number) => {
     const idx = Math.round(pct / 100 * (allDates.length - 1))

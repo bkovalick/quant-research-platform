@@ -37,7 +37,7 @@ export default function App() {
     }))
   }, [experiment])
   const experimentRunIds = new Set(experimentRuns.map(r => r.run_id))
-  const runs: Run[] = useMemo(() => {     // RUNS-SOURCE
+  const runs: Run[] = useMemo(() => {
     const experimentRunIds = new Set(experimentRuns.map(r => r.run_id))
     return [...experimentRuns, ...pinnedRuns.filter(r => !experimentRunIds.has(r.run_id))]
   }, [experimentRuns, pinnedRuns])

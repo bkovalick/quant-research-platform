@@ -104,13 +104,13 @@ export async function getEffectiveSummary(run: any, window: DateWindow | null): 
   const slicedReturns = sliceSeries(cached.returns, window)
   const slicedTurnover = sliceSeries(cached.turnover, window)
 
-  if (slicedReturns.length < 2) return run.result.summary
+  if (slicedReturns.length < 2) return {}
 
   const market_state_config = run.market_state_config
-  if (!market_state_config) return run.result.summary
-  
+  if (!market_state_config) return {}
+
   const market_store_config = run.market_config
-  if (!market_store_config) return run.result.summary
+  if (!market_store_config) return {}
 
   const dates = slicedReturns.map(p => p.date)
   const alignTo = (series: { date: string; value: number }[]): (number | null)[] => {
@@ -129,11 +129,11 @@ export async function getEffectiveSummary(run: any, window: DateWindow | null): 
   }
   const recomputed = await computeSummary(request)
 
-  return {
-    ...run.result.summary,
-    ...recomputed
-  }
+  return {...recomputed}
 }
+
+/** How long the window must hold still before its metrics are requested */
+const SUMMARY_DEBOUNCE_MS = 300
 
 export function useEffectiveSummary(runs: any[], window: DateWindow | null): Record<string, any> {
   // 1. Latest summary for each run id
@@ -144,18 +144,24 @@ export function useEffectiveSummary(runs: any[], window: DateWindow | null): Rec
     if(!window) return
     let cancelled = false
     
-    Promise.all(runs.map(async run => {
-      try {
-        const summary = await getEffectiveSummary(run, window)
-        return [run.run_id, summary] as const
-      }
-      catch {
-        return [run.run_id, {}] as const
-      }
-    })).then(results => {
+    // Dragging the slider changes the window on every mouse move; each change clears the previous timer
+    const timer = setTimeout(async () => {
+      const results = await Promise.all(runs.map(async run => {
+        try {
+          const summary = await getEffectiveSummary(run, window)
+          return [run.run_id, summary] as const
+        }
+        catch {
+          return [run.run_id, {}] as const
+        }
+      }))
       if (!cancelled) setSummaries(Object.fromEntries(results))
-    })
-    return () => { cancelled = true }
+    }, SUMMARY_DEBOUNCE_MS)
+
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
       
   }, [runs, window?.start, window?.end])
 
