@@ -236,6 +236,19 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
     setTab("lab")
   }
 
+  // Kept in the strategy set itself, so loading, merging and running all see the same value.
+  const fundamentalSource: string =
+    Object.keys(strategySet?.market_store_config?.fundamental_data_source ?? {})[0] ?? "none"
+  const changeFundamentalSource = (source: string) => {
+    setStrategySet((prev: any) => ({
+      ...prev,
+      market_store_config: {
+        ...prev.market_store_config,
+        fundamental_data_source: source === "none" ? null : { [source]: null },
+      },
+    }))
+  }
+
   const togglePersist = (value: boolean) => {
     setPersistRun(value)
     writePersistPref(value)
@@ -504,11 +517,11 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
   const mlModel: string = currentStrategy?.signals_config?.ml_signals_config?.signals_model ?? "ridge"
   const listedMlFeatures: string[] = currentStrategy?.signals_config?.ml_signals_config?.features ?? []
   const selectedMlFeatures: string[] = listedMlFeatures.length ? listedMlFeatures : (mlFeatureCatalog?.default ?? [])
-  const hasFundamentalSource = !!strategySet?.market_store_config?.fundamental_data_source
+  const hasFundamentalSource = fundamentalSource !== "none"
   const hasVix = (currentStrategy?.market_state_config?.exogenous_tickers ?? []).includes("^VIX")
   const mlFeatureGroupNote: Record<string, string | null> = {
     regime: hasVix ? null : "needs ^VIX in Exogenous",
-    fundamental: hasFundamentalSource ? null : "needs a fundamentals source in the strategy set",
+    fundamental: hasFundamentalSource ? null : "turn on Fundamentals in the Experiment tab",
   }
   const toggleMlFeature = (feature: string) => {
     if (!mlFeatureCatalog) return
@@ -637,6 +650,17 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
               </div>
             )}
             {priceSource === "csv" && priceCsvError && <div style={inlineError}>{priceCsvError}</div>}
+            <Row label="Fundamentals" tooltip="Company financials for the ML fundamental features. Stocks only: ETFs have none. The first run downloads filings ticker by ticker, which is slow; they are then cached for 30 days.">
+              <select value={fundamentalSource} disabled={!strategySet}
+                onChange={(e) => changeFundamentalSource(e.target.value)} style={inputStyle}>
+                <option value="none">None</option>
+                <option value="edgar">SEC EDGAR</option>
+                {!["none", "edgar"].includes(fundamentalSource) && (
+                  // set by a loaded file; shown so it isn't silently replaced
+                  <option value={fundamentalSource}>{fundamentalSource} (from file)</option>
+                )}
+              </select>
+            </Row>
             <Row label="Benchmark">
               <input type="text" value={benchmark} onChange={(e) => setBenchmark(e.target.value)} style={inputStyle} />
             </Row>            
