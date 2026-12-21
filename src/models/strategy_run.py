@@ -9,6 +9,7 @@ class StrategyRun:
     strategy_name: str
     result: BacktestResult
     monitoring_stats: MonitoringStats | None = None
+    attribution: Dict[str, Any] | None = None
     strategy_config: Dict[str, Any] | None = None
     metadata: Dict[str, Any] = field(default_factory=dict)
 
@@ -19,5 +20,6 @@ class StrategyRun:
             "strategy_config": self.strategy_config,
             "result": self.result.to_dict(exclude_series=exclude_series),
             "monitoring_stats": self.monitoring_stats.to_dict() if self.monitoring_stats is not None else None,
+            "attribution": self.attribution,
             "metadata": self.metadata,
         }

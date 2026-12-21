@@ -51,8 +51,6 @@ class PerformanceAnalyzer:
                 market_state_config: MarketStateConfig,
                 benchmark_returns: Optional[pd.Series]) -> BacktestResult:
         """Compute performance metrics for the portfolio and return a BacktestResult."""
-        # The summary skips the engine's warm-up (no signals or rebalances before lookback_window);
-        # the series keep the whole run so the charts still show it.
         summary = self.compute_summary(
             returns=portfolio.returns_series,
             turnover=portfolio.turnover_series,
@@ -179,7 +177,6 @@ class PerformanceAnalyzer:
             (arithmetic_annualized_return - risk_free_rate) / annualized_volatility
             if annualized_volatility != 0 else 0.0
         )
-        # No row skip here: compute_summary already dropped the warm-up from every input.
         max_drawdown = abs(self._calculate_max_drawdown(cumulative_returns))
         max_drawdown_duration = self._calculate_max_drawdown_days(cumulative_returns)
         avg_drawdown = abs(self._calculate_avg_drawdown(cumulative_returns))

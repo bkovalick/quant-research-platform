@@ -55,7 +55,7 @@ def test_experiment_continues_after_strategy_failure(monkeypatch):
 def _stub_runner(monkeypatch, names):
     runner = ExperimentRunner({"strategies": [{"name": n} for n in names]})
     monkeypatch.setattr(runner, "_get_market_config", lambda: {})
-    monkeypatch.setattr(runner, "_warm_market_cache", lambda m_cfg: None)
+    monkeypatch.setattr("application.experiment_runner.get_market_store", lambda m_cfg: None)
     return runner
 
 

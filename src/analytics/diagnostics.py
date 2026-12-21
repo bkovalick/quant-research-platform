@@ -17,8 +17,7 @@ class BaseDiagnostic(abc.ABC):
 
 class PairsSpreadDiagnostics(BaseDiagnostic):
     """Monitors signal decay by computing rolling Information Coefficient and half-life of those signals."""
-    def __init__(self, 
-                 run: BacktestRun):
+    def __init__(self, run: BacktestRun):
         self._run = run
         self._pairs_cache = pd.DataFrame(run.pairs_cache) if run.pairs_cache else pd.DataFrame()
         if not self._pairs_cache.empty:

@@ -14,6 +14,7 @@ from domain.portfolio.portfolio import Portfolio
 from domain.portfolio.tax_lot_ledger import TaxLotLedger
 from analytics.performance_analyzer import PerformanceAnalyzer
 from analytics.diagnostics import FactorRegressionDiagnostics, LongOnlyICDiagnostics, PairsSpreadDiagnostics
+from analytics.attribution import PerformanceAttribution
 from simulation.backtesting_engine import BacktestingEngine
 from domain.market_state import MarketState
 from services.strategy_factory import StrategyFactory
@@ -27,6 +28,7 @@ from models.signals_config import SignalsConfig
 from models.experiment import Experiment
 from models.backtest_result import BacktestResult
 from models.monitoring_stats import MonitoringStats
+from models.backtest_run import BacktestRun
 from infrastructure.yfinance_market_data_gateway import YFinanceMarketDataGateway
 from infrastructure.csv_market_data_gateway import CsvMarketDataGateway
 from infrastructure.market_data_gateway import MarketDataGateway
@@ -82,7 +84,7 @@ def build_fundamental_data_gateway() -> FundamentalDataGateway:
     """Build and return a FundamentalDataGateway instance."""
     return FundamentalDataGateway()
 
-def build_monitors(run, monitoring_type, periods_per_year: Optional[int] = None) -> list:
+def build_monitors(run: BacktestRun, monitoring_type, periods_per_year: Optional[int] = None) -> list:
     """Build a list of monitoring objects based on the run and monitoring type."""
     monitors = []
 
@@ -97,6 +99,10 @@ def build_monitors(run, monitoring_type, periods_per_year: Optional[int] = None)
     monitors.append(FactorRegressionDiagnostics(run, periods_per_year=periods_per_year))
 
     return monitors
+
+def build_performance_attribution(run: BacktestRun, annual_trading_days: int) -> PerformanceAttribution:
+    """Build a PerformanceAttribution object for the given backtest run."""
+    return PerformanceAttribution(run, annual_trading_days)
 
 def merge_monitoring_stats(*stats: Optional[MonitoringStats]) -> MonitoringStats:
     """Merge multiple MonitoringStats objects into a single one, preferring non-None values."""
@@ -227,12 +233,19 @@ def _run_strategy(strategy_cfg: dict, market_store_config: MarketStoreConfig, re
                              type(monitor).__name__, strategy_cfg["name"])
 
     monitoring_stats = merge_monitoring_stats(*stats)
+
+    performance_attribution = None
+    try:
+        performance_attribution = build_performance_attribution(run, market_state_config.annual_trading_days).compute_attribution()
+    except Exception:
+        logger.exception("Performance attribution failed for strategy %s; its diagnostics are left out", strategy_cfg["name"])
     
     return StrategyRun(
         run_id=str(uuid.uuid4()),
         strategy_name=strategy_cfg["name"],
         result=portfolio_results,
         monitoring_stats=monitoring_stats,
+        attribution=performance_attribution,
         strategy_config=strategy_cfg,
         metadata={"timestamp": datetime.now(), "username": "bkovalick", "engine_version": "1.0.0"},
     )
