@@ -1349,24 +1349,20 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                       )}
                     </div>
 
-                    {hasConstraints && (
-                      <Switch
-                        checked={!!currentStrategy.rebalance_problem?.constraints?.apply_tax_objective}
-                        onChange={(value) => updateField(["rebalance_problem", "constraints", "apply_tax_objective"], value)}
-                        label="Tax Awareness"
-                        description="Enable tax-aware optimization (short must be 0)."
-                      />
-                    )}
+                    <Switch
+                      checked={!!currentStrategy.rebalance_problem?.apply_tax_objective}
+                      onChange={(value) => updateField(["rebalance_problem", "apply_tax_objective"], value)}
+                      label="Tax Awareness"
+                      description="Enable tax-aware optimization (short must be 0)."
+                    />
 
                     {hasConstraints && ([
                       ["Max Long Exposure", "max_long", "Maximum long weight. Default to 1 for a long only portfolio (short must be 0)."],
                       ["Max Short Exposure", "max_short", "Maximum short weight. Default to 0 for a long only portfolio (long must be 1)."],
                       ["Max Pos", "max_position_size", "Maximum weight any single position can hold (e.g. 0.10 = 10% of portfolio)"],
                       ["Min Pos", "min_position_size", "Minimum weight for any held position; prevents trivially small allocations"],
-                      ["Max #", "max_positions", "Maximum number of simultaneous positions in the portfolio"],
                       ["Turnover", "turnover_limit", "Maximum allowable portfolio turnover per rebalance period"],
-                      ["Risk Aversion", "risk_aversion", "0.10 — barely penalizes risk, near pure return maximization\n1.0 — balanced, textbook mean-variance\n2.5 — moderately risk averse, common in institutional settings\n5.0+ — conservative, heavily penalizes variance"],
-                      ["Vol Limit", "optimizer_vol_constraint", "Maximum annualized portfolio volatility the optimizer will target; leave blank for unconstrained"],
+                      ["Risk Aversion", "risk_aversion", "0.10 — barely penalizes risk, near pure return maximization\n1.0 — balanced, textbook mean-variance\n2.5 — moderately risk averse, common in institutional settings\n5.0+ — conservative, heavily penalizes variance"]
                     ] as [string, string, string][]).map(([labelText, key, tooltip]) => (
                       <Row key={key} label={labelText} tooltip={tooltip}>
                         <input type="number" step={0.01} style={inputStyle}
