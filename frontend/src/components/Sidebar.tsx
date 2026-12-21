@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react"
 import type { CSSProperties } from "react"
 import RunProgressPanel from "./RunProgress"
+import LookbackSelect from "./LookbackSelect"
+import { PAIRS_DEFAULTS, signalDefaults } from "../utils/signalDefaults"
 import Switch from "./Switch"
 import { cancelExperiment, fetchCatalog, fetchMlFeatures, RunCancelledError, runExperimentWithProgress, uploadPriceCsv } from "../utils/runExperiment"
 import type { Catalog, MlFeatureCatalog, RunProgress, SaveStatus } from "../utils/runExperiment"
@@ -145,6 +147,8 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
   const signalLabel = (key: string) => catalogSignals.find(s => s.key === key)?.label ?? key
   const signalConfigKeys: Record<string, string[]> =
     Object.fromEntries(catalogSignals.map(s => [s.key, s.config_keys]))
+  /** signals_config block a signal can't run without (the backend rejects the run), if any. */
+  const requiredConfig = (source: string) => catalogSignals.find(s => s.key === source)?.required_config ?? null
   const strategyTypeOrder = (catalog?.strategies ?? []).map(s => s.key)
   const strategyTypeLabel = (key: string) => catalog?.strategies.find(s => s.key === key)?.label ?? key
   /** Signals a strategy type accepts; undefined for a type the catalog doesn't know (no restriction). */
@@ -321,6 +325,8 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
   }
 
   const currentStrategy = editedStrategies[selectedIdx]
+  // Same default as MarketStateConfig.from_dict
+  const marketFrequency: string = currentStrategy?.market_state_config?.market_frequency ?? "w"
 
   const updateField = (path: string[], value: any) => {
     const updated = JSON.parse(JSON.stringify(editedStrategies))
@@ -387,9 +393,14 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
     setNewUniverseTickerError(null)
   }
 
-  /** Mutates `strat`: set its signal source and drop config blocks that belong to other sources. */
+  /** Mutates `strat`: set its signal source, drop config blocks that belong to other sources,
+   *  and start from default settings if the signal can't run without any. */
   const applySignalSource = (
-    strat: { rebalance_problem?: Record<string, unknown>; signals_config?: Record<string, unknown> },
+    strat: {
+      market_state_config?: { market_frequency?: string }
+      rebalance_problem?: Record<string, unknown>
+      signals_config?: Record<string, unknown>
+    },
     newSource: string,
   ) => {
     if (!strat.rebalance_problem) strat.rebalance_problem = {}
@@ -400,6 +411,10 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
     const allSignalKeys = new Set(Object.values(signalConfigKeys).flat())
     for (const key of Object.keys(sc)) {
       if (allSignalKeys.has(key) && !keep.has(key)) delete sc[key]
+    }
+    const required = requiredConfig(newSource)
+    if (required && isEmptyBlock(sc[required])) {
+      sc[required] = signalDefaults(required, strat.market_state_config?.market_frequency ?? "w")
     }
     strat.signals_config = sc
   }
@@ -506,6 +521,7 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
     next.sort((a, b) => order.indexOf(a) - order.indexOf(b))
     updateField(["signals_config", "ml_signals_config", "features"], next)
   }
+  const isBlackLitterman = inferredSignalSource === "black_litterman"
   const hasBlackLitterman = !!currentStrategy?.signals_config?.black_litterman
   const hasPairsTrading = !!currentStrategy?.signals_config?.pairs_trading
   const hasMeanReversionSignals = currentStrategy?.signals_config?.mean_reversion_window !== undefined
@@ -513,6 +529,9 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
   const hasConstraints = !!currentStrategy?.rebalance_problem?.constraints
   const mean_reversion_method = currentStrategy?.signals_config?.mean_reversion_method ?? "rank_reversal"
   const usesSignals = !allowedSignals || allowedSignals.length > 0
+  const requiredBlock = requiredConfig(inferredSignalSource)
+  const settingsMissing = usesSignals && !!requiredBlock
+    && isEmptyBlock(currentStrategy?.signals_config?.[requiredBlock])
   const signalLocked = !!allowedSignals && allowedSignals.length === 1
   // Pairs and VIX signals don't go through the Signals base class, so winsorizing has no effect on them.
   const usesWinsorizing = !["pairs_trading", "vix_basis"].includes(inferredSignalSource)
@@ -520,10 +539,7 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
   const showMeanReversion = signalAllowed("mean_reversion") && (inferredSignalSource === "mean_reversion" || hasMeanReversionSignals)
   const showMomentum = signalAllowed("momentum") && (inferredSignalSource === "momentum" || hasMomentumSignals)
   const showPairs = signalAllowed("pairs_trading") && (inferredSignalSource === "pairs_trading" || hasPairsTrading)
-  const showMl = signalAllowed("ml_cross_sectional") && (inferredSignalSource === "ml_cross_sectional" || hasMlSignals)
-  // The Black-Litterman overlay is applied by the systematic strategy's optimizer only.
-  const blApplies = (currentStrategyType === "systematic_strategy" || !allowedSignals)
-    && !!inferredSignalSource && !["pairs_trading", "vix_basis"].includes(inferredSignalSource)
+  const showMl = signalAllowed("ml_cross_sectional") && (inferredSignalSource === "ml_cross_sectional" || isBlackLitterman || hasMlSignals)
   const currentExperimentLabel = currentStrategy?.name
     ? `${currentStrategy.name} (${selectedIdx + 1} of ${editedStrategies.length})`
     : null
@@ -747,10 +763,22 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                   </Section>
 
                   <Section title="Market State">
-                    <Row label="Lookback" tooltip="Lookback window key for market state calculations (e.g. '252d' = 1 year of daily data)">
-                      <input style={inputStyle} value={currentStrategy.market_state_config?.lookback_window_key ?? ""}
-                        onChange={(e) => updateField(["market_state_config", "lookback_window_key"], e.target.value)} />
-                    </Row>
+                    <Row label="Lookback" tooltip="Trailing history used for signals and risk estimates. The strategy does not trade until this window has filled." />
+                    <LookbackSelect
+                      value={currentStrategy.market_state_config?.lookback_window_key ?? "1y"}
+                      frequency={marketFrequency}
+                      windows={catalog?.lookback_windows?.[marketFrequency]}
+                      startDate={startDate}
+                      endDate={endDate}
+                      mlWindows={hasMlSignals && currentStrategy.signals_config.ml_signals_config.enabled !== false
+                        && signalAllowed("ml_cross_sectional") && inferredSignalSource === "ml_cross_sectional"
+                        ? {
+                            training: currentStrategy.signals_config.ml_signals_config.training_window ?? "2y",
+                            horizon: currentStrategy.signals_config.ml_signals_config.horizon ?? "1m",
+                          }
+                        : undefined}
+                      onChange={(key) => updateField(["market_state_config", "lookback_window_key"], key)}
+                    />
                     <Row label="Cash Alloc" tooltip="Fraction of the portfolio kept in cash; reduces capital allocated to securities (0 = fully invested, 0.05 = 5% cash)">
                       <input type="number" step={0.01} style={inputStyle}
                         value={currentStrategy.market_state_config?.cash_allocation ?? 0}
@@ -910,6 +938,17 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                       )}
                     </Row>
 
+                    {settingsMissing && (
+                      <div role="alert" style={missingSettings}>
+                        <span>
+                          This strategy has no {signalLabel(inferredSignalSource)} settings, so it can't run.
+                        </span>
+                        <button style={blAddBtn} onClick={() => changeSignalSource(inferredSignalSource)}>
+                          Use defaults
+                        </button>
+                      </div>
+                    )}
+
                     {currentStrategyType === "inverse_vol_strategy" && (
                       <div style={signalNote}>
                         Forecast type and window live in <code>signals_config.inverse_vol</code>; edit them with Raw JSON.
@@ -973,7 +1012,7 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                         <input
                           type="number"
                           style={inputStyle}
-                          value={currentStrategy.signals_config?.mean_reversion_window ?? 0}
+                          value={currentStrategy.signals_config?.mean_reversion_window ?? 4}
                           onChange={(e) => updateField(["signals_config", "mean_reversion_window"], Number(e.target.value))}
                         />
                       </Row>
@@ -985,7 +1024,7 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                           <input
                             type="number"
                             style={inputStyle}
-                            value={currentStrategy.signals_config?.bollinger_window ?? 0}
+                            value={currentStrategy.signals_config?.bollinger_window ?? 20}
                             onChange={(e) => updateField(["signals_config", "bollinger_window"], Number(e.target.value))}
                           />
                         </Row>
@@ -993,7 +1032,7 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                           <input
                             type="number"
                             style={inputStyle}
-                            value={currentStrategy.signals_config?.bollinger_scale ?? 0}
+                            value={currentStrategy.signals_config?.bollinger_scale ?? 0.01}
                             onChange={(e) => updateField(["signals_config", "bollinger_scale"], Number(e.target.value))}
                           />
                         </Row>                              
@@ -1005,80 +1044,67 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                         <input
                           type="number"
                           style={inputStyle}
-                          value={currentStrategy.signals_config?.momentum_skip_periods ?? 0}
+                          value={currentStrategy.signals_config?.momentum_skip_periods ?? 4}
                           onChange={(e) => updateField(["signals_config", "momentum_skip_periods"], Number(e.target.value))}
                         />
                       </Row>
                     )}
 
-                    {showPairs && (
+                    {showPairs && hasPairsTrading && (
                         <div style={blBlock}>
                           <Row label="Lookback Horizon" tooltip="Rolling window length (in periods) for estimating pair relationships and spread statistics">
                             <input type="number" step={0.1} style={inputStyle}
-                              value={currentStrategy.signals_config?.pairs_trading?.pairs_lookback_horizon ?? 20}
+                              value={currentStrategy.signals_config?.pairs_trading?.pairs_lookback_horizon ?? PAIRS_DEFAULTS.pairs_lookback_horizon}
                               onChange={(e) => updateField(["signals_config", "pairs_trading", "pairs_lookback_horizon"], Number(e.target.value))} />
                           </Row>                          
                           <Row label="Cointegration Threshold" tooltip="Maximum p-value for the cointegration test; lower = stricter pair selection (e.g. 0.05 = 5% significance)">
                             <input type="number" step={0.1} style={inputStyle}
-                              value={currentStrategy.signals_config?.pairs_trading?.cointegration_threshold ?? 0.05}
+                              value={currentStrategy.signals_config?.pairs_trading?.cointegration_threshold ?? PAIRS_DEFAULTS.cointegration_threshold}
                               onChange={(e) => updateField(["signals_config", "pairs_trading", "cointegration_threshold"], Number(e.target.value))} />
                           </Row>
                           <Row label="Correlation Filter" tooltip="Minimum correlation required between pair assets; higher = tighter, more stable pairs (e.g. 0.70 = 70%)">
                             <input type="number" step={0.1} style={inputStyle}
-                              value={currentStrategy.signals_config?.pairs_trading?.correlation_filter ?? 0.70}
+                              value={currentStrategy.signals_config?.pairs_trading?.correlation_filter ?? PAIRS_DEFAULTS.correlation_filter}
                               onChange={(e) => updateField(["signals_config", "pairs_trading", "correlation_filter"], Number(e.target.value))} />
                           </Row>
-                          <Row label="Entry" tooltip="Z-score threshold to open a pair trade; higher = fewer but stronger signals (e.g. 1.25 = 1.25 standard deviations)">
+                          <Row label="Entry" tooltip="Z-score threshold to open a pair trade; higher = fewer but stronger signals (e.g. 2 = 2 standard deviations)">
                             <input type="number" step={0.1} style={inputStyle}
-                              value={currentStrategy.signals_config?.pairs_trading?.pairs_entry ?? 1.25}
+                              value={currentStrategy.signals_config?.pairs_trading?.pairs_entry ?? PAIRS_DEFAULTS.pairs_entry}
                               onChange={(e) => updateField(["signals_config", "pairs_trading", "pairs_entry"], Number(e.target.value))} />
                           </Row>
                           <Row label="Exit" tooltip="Z-score threshold to close a pair trade and take profit (e.g. 0.5 = close when spread reverts to 0.5 std devs)">
                             <input type="number" step={0.1} style={inputStyle}
-                              value={currentStrategy.signals_config?.pairs_trading?.pairs_exit ?? 0.5}
+                              value={currentStrategy.signals_config?.pairs_trading?.pairs_exit ?? PAIRS_DEFAULTS.pairs_exit}
                               onChange={(e) => updateField(["signals_config", "pairs_trading", "pairs_exit"], Number(e.target.value))} />
                           </Row>
                           <Row label="Stop Loss" tooltip="Z-score at which a losing position is forcibly closed to limit losses (e.g. 3.5 = exit if spread widens to 3.5 std devs)">
                             <input type="number" step={0.1} style={inputStyle}
-                              value={currentStrategy.signals_config?.pairs_trading?.pairs_stop_loss ?? 3.5}
+                              value={currentStrategy.signals_config?.pairs_trading?.pairs_stop_loss ?? PAIRS_DEFAULTS.pairs_stop_loss}
                               onChange={(e) => updateField(["signals_config", "pairs_trading", "pairs_stop_loss"], Number(e.target.value))} />
                           </Row>                          
                         </div>
                     )}
 
                     
-                    {showMl && (
+                    {showMl && (hasMlSignals || isBlackLitterman) && (
                       <>
                         <div style={blHeader}>
-                          <span style={blLabel}>Machine Learning</span>
-                          {hasMlSignals ? (
+                          <span style={blLabel}>{isBlackLitterman ? "ML Views (optional)" : "Machine Learning"}</span>
+                          {inferredSignalSource === "ml_cross_sectional" ? null : hasMlSignals ? (
                             <button style={blRemoveBtn} onClick={() => {
                               const updated = JSON.parse(JSON.stringify(editedStrategies))
-                              if (!updated[selectedIdx].rebalance_problem) {
-                                updated[selectedIdx].rebalance_problem = {}
-                              }
-                              updated[selectedIdx].rebalance_problem.signal_source = "ml_cross_sectional"
                               delete updated[selectedIdx].signals_config.ml_signals_config
                               setEditedStrategies(updated)
                             }}>Remove ✕</button>
                           ) : (
-                            <button
-                              style={blAddBtn}
-                              onClick={() => updateField(["signals_config", "ml_signals_config"], {
-                                enabled: true,
-                                features_model: "cross_sectional_model",
-                                signals_model: "ridge",
-                                training_window: "2y",
-                                horizon: "1m",
-                                alpha: 1.0,
-                                rebal_cadence: "1m",
-                                sample_stride: "1w"
-                              })}
-                            >
-                              + Add
-                            </button>
+                            <button style={blAddBtn} onClick={() => updateField(
+                              ["signals_config", "ml_signals_config"], signalDefaults("ml_signals_config", marketFrequency),
+                            )}>+ Add</button>
                           )}
                         </div>
+                        {isBlackLitterman && !hasMlSignals && (
+                          <div style={signalNote}>Views come from recent returns. Add this to use ML predictions instead.</div>
+                        )}
                         {hasMlSignals && (
                           <div style={blBlock}>
                             <Row label="Training" tooltip="Length of historical data used to train the ML model">
@@ -1171,25 +1197,25 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                       </>
                     )}
 
-                    {blApplies && (
+                    {hasBlackLitterman && (
                       <>
                         <div style={blHeader}>
-                          <span style={blLabel}>Black-Litterman Overlay</span>
-                          {hasBlackLitterman ? (
+                          <span style={blLabel}>Black-Litterman</span>
+                          {!isBlackLitterman && (
                             <button style={blRemoveBtn} onClick={() => {
                               const updated = JSON.parse(JSON.stringify(editedStrategies))
                               delete updated[selectedIdx].signals_config.black_litterman
                               setEditedStrategies(updated)
                             }}>Remove ✕</button>
-                          ) : (
-                            <button style={blAddBtn} onClick={() => {
-                              updateField(["signals_config", "black_litterman"],
-                                { delta: 2.5, view_uncertainty: 1.0, reversion_view: 0.03, ml_view_spread: 0.03, view_direction: "momentum" })
-                            }}>+ Add</button>
                           )}
                         </div>
+                        {!isBlackLitterman && (
+                          <div style={signalNote}>
+                            Not used: these settings only apply when the signal is Black-Litterman.
+                          </div>
+                        )}
 
-                        {hasBlackLitterman && (
+                        {isBlackLitterman && (
                           <div style={blBlock}>
                             {([
                               ["Delta", "delta", 0.1, "Risk aversion coefficient for implied equilibrium returns; higher = more conservative prior (typical range 1–4)"],
@@ -1298,6 +1324,15 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                         }}>+ Add</button>
                       )}
                     </div>
+
+                    {hasConstraints && (
+                      <Switch
+                        checked={!!currentStrategy.rebalance_problem?.constraints?.apply_tax_objective}
+                        onChange={(value) => updateField(["rebalance_problem", "constraints", "apply_tax_objective"], value)}
+                        label="Tax Awareness"
+                        description="Enable tax-aware optimization (short must be 0)."
+                      />
+                    )}
 
                     {hasConstraints && ([
                       ["Max Long Exposure", "max_long", "Maximum long weight. Default to 1 for a long only portfolio (short must be 0)."],
@@ -1494,6 +1529,11 @@ function UnitInput({ value, onChange, scale, unit, step }: {
   )
 }
 
+/** The backend treats an empty settings block the same as a missing one. */
+function isEmptyBlock(block: unknown): boolean {
+  return !block || (typeof block === "object" && Object.keys(block).length === 0)
+}
+
 function formatName(name: string) {
   return formatStrategyName(name)
 }
@@ -1532,6 +1572,10 @@ const blHeader: CSSProperties = { display: "flex", alignItems: "center", justify
 const blLabel: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.4px" }
 const blAddBtn: CSSProperties = button("secondary", "sm")
 const blRemoveBtn: CSSProperties = button("danger", "sm")
+const missingSettings: CSSProperties = {
+  display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8,
+  fontSize: "var(--fs-xs)", color: "var(--warning)", lineHeight: 1.4,
+}
 const blBlock: CSSProperties = { display: "flex", flexDirection: "column", gap: 4, paddingLeft: 8, borderLeft: "2px solid var(--surface-2)", marginTop: 4 }
 const tickerGrid: CSSProperties = { display: "flex", flexWrap: "wrap", gap: 4 }
 const tickerChip: CSSProperties = { background: "none", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", color: "var(--text-muted)", fontSize: "var(--fs-xs)", cursor: "pointer", padding: "2px 5px" }

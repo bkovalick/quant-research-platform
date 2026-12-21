@@ -11,7 +11,8 @@ MIN_OBSERVATIONS = 30
 Pair = Tuple[str, str]
 
 @register_signal("pairs_trading", "Pairs Trading", strategies=("pairs_trading_strategy",),
-                 config_keys=("pairs_trading",), order=80)
+                 config_keys=("pairs_trading",), order=80,
+                 required_config="pairs_trading")
 class PairsTradingSignal:
     """
     Pairs are selected (cointegration test + hedge ratio) only every
