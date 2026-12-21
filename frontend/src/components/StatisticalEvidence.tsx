@@ -50,7 +50,7 @@ const MONO: CSSProperties = {
 }
 
 export default function StatisticalEvidence({ run, dateWindow }: Props) {
-  const runList = useMemo(() => [run], [run]) 
+  const runList = useMemo(() => run ? [run] : [], [run]) 
   const effectiveSummaries = useEffectiveSummary(runList, dateWindow)
   if (!run) {
     return (
@@ -74,8 +74,6 @@ export default function StatisticalEvidence({ run, dateWindow }: Props) {
     factor_regression: statistics.factor_regression ?? monitoringStats.regression_summary,
     rolling_alpha: rollingAlpha
   }
-  // const summary = useEffectiveSummary([run], dateWindow)[run.run_id]
-
   return (
     <section style={container}>
       <SectionHeader strategy={run.strategy_name} />
@@ -181,9 +179,6 @@ const PERIOD_LABELS: Record<number, string> = { 252: "day", 52: "week", 12: "mon
 function FactorRegression({ reg }: { reg: any }) {
   const alpha = reg.alpha ?? {}
   const factors: any[] = reg.factors ?? []
-
-  // The backend reports the run's own frequency; 252 is only a fallback for
-  // results produced before periods_per_year was added (those weekly alphas are wrong).
   const periodsPerYear: number = reg.periods_per_year ?? 252
   const periodLabel = PERIOD_LABELS[periodsPerYear] ?? "period"
   const annualizedAlpha: number | null =

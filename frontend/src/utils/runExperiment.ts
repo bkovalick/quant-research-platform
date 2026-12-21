@@ -69,7 +69,7 @@ export interface ComputeSummaryRequest {
   returns: (number | null)[]
   turnover: (number | null)[]
   benchmark_returns: (number | null)[]
-  trading_costs?: (number | null)[]
+  trading_costs?: (number | null)[] | null
   market_store_config: Record<string, unknown>
   market_state_config: Record<string, unknown>
   warmup_periods?: number

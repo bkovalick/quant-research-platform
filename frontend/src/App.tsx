@@ -37,8 +37,10 @@ export default function App() {
     }))
   }, [experiment])
   const experimentRunIds = new Set(experimentRuns.map(r => r.run_id))
-  const carriedOver = pinnedRuns.filter(r => !experimentRunIds.has(r.run_id))
-  const runs: Run[] = [...experimentRuns, ...carriedOver]     // RUNS-SOURCE
+  const runs: Run[] = useMemo(() => {     // RUNS-SOURCE
+    const experimentRunIds = new Set(experimentRuns.map(r => r.run_id))
+    return [...experimentRuns, ...pinnedRuns.filter(r => !experimentRunIds.has(r.run_id))]
+  }, [experimentRuns, pinnedRuns])
   const pinnedIds = new Set(pinnedRuns.map(r => r.run_id))
   const pinnedNames = new Set(pinnedRuns.map(r => r.strategy_name))
 

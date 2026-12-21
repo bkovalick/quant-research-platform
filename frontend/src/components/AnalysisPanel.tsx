@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react"
+import { useState } from "react"
 import type { CSSProperties } from "react"
 import {
   RadarChart, Radar, PolarGrid, PolarAngleAxis,
@@ -70,10 +70,8 @@ interface Props {
 
 export default function AnalysisPanel({ runs, dateWindow }: Props) {
   const [tab, setTab] = useState<AnalysisTab>("risk")
-
-  if (!runs || runs.length === 0) return null
-
   const effectiveSummaries = useEffectiveSummary(runs, dateWindow)
+  if (!runs || runs.length === 0) return null
   const enrichedRuns = runs.map(run => ({
     ...run,
     effectiveSummary: effectiveSummaries[run.run_id]
