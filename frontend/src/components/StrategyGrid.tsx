@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react"
 import type { CSSProperties } from "react"
 import type React from "react"
-import { getEffectiveSummary } from "../utils/metricsUtils"
+import { useEffectiveSummary } from "../utils/metricsUtils"
 import type { DateWindow } from "../utils/metricsUtils"
 import { button } from "../utils/ui"
 import { formatStrategyName } from "../utils/strategyName"
@@ -52,14 +52,7 @@ export default function StrategyGrid({ runs, onSelect, onRemove, onRename, selec
   }
 
   // Precompute effective summaries for all runs given current window
-  const effectiveSummaries = useMemo(() => {
-    const map: Record<string, any> = {}
-    runs.forEach(run => {
-      map[run.run_id] = getEffectiveSummary(run, dateWindow)
-    })
-    return map
-  }, [runs, dateWindow])
-
+  const effectiveSummaries = useEffectiveSummary(runs, dateWindow)
   const sortedRuns = useMemo(() => {
     return [...runs].sort((a, b) => {
       const getSummaryVal = (run: any) => {

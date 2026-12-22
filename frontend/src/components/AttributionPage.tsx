@@ -9,9 +9,10 @@ import { formatStrategyName } from "../utils/strategyName"
 /**
  * Performance Attribution — where the return came from, over time.
  *
- * Expected payload on the selected run:
+ * Not computed by the backend yet, so this page shows its empty state. When it is, it belongs
+ * on StrategyRun as its own field, next to monitoring_stats:
  *
- * run.statistics.attribution = {
+ * run.attribution = {
  *   contributions: [                       // full-period return decomposition
  *     { name: "Market",   value: 0.142 },  // annualized contribution
  *     { name: "Value",    value: 0.048 },
@@ -38,7 +39,7 @@ interface Props {
 }
 
 export default function AttributionPage({ runs, selectedRun, onSelectRun }: Props) {
-  const attribution = selectedRun?.statistics?.attribution
+  const attribution = selectedRun?.attribution
   const contributions: any[] = attribution?.contributions ?? []
   const rolling: any[] = attribution?.rolling_loadings ?? []
 
@@ -81,8 +82,8 @@ export default function AttributionPage({ runs, selectedRun, onSelectRun }: Prop
 
       {selectedRun && !attribution && (
         <div style={emptyBox}>
-          Attribution not computed for {formatName(selectedRun.strategy_name)} —
-          extend /statistics/{"{run_id}"} with the rolling regression and contribution decomposition to populate this page.
+          Attribution not available for {formatName(selectedRun.strategy_name)} — the backend does not compute it yet.
+          The full-period factor regression is under Statistical Evidence on the Results page.
         </div>
       )}
 

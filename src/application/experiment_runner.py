@@ -14,6 +14,7 @@ from domain.portfolio.portfolio import Portfolio
 from domain.portfolio.tax_lot_ledger import TaxLotLedger
 from analytics.performance_analyzer import PerformanceAnalyzer
 from analytics.diagnostics import FactorRegressionDiagnostics, LongOnlyICDiagnostics, PairsSpreadDiagnostics
+from analytics.attribution import PerformanceAttribution
 from simulation.backtesting_engine import BacktestingEngine
 from domain.market_state import MarketState
 from services.strategy_factory import StrategyFactory
@@ -27,12 +28,12 @@ from models.signals_config import SignalsConfig
 from models.experiment import Experiment
 from models.backtest_result import BacktestResult
 from models.monitoring_stats import MonitoringStats
+from models.backtest_run import BacktestRun
 from infrastructure.yfinance_market_data_gateway import YFinanceMarketDataGateway
 from infrastructure.csv_market_data_gateway import CsvMarketDataGateway
 from infrastructure.market_data_gateway import MarketDataGateway
 from infrastructure.fundamental_data_gateway import FundamentalDataGateway
 from infrastructure.market_data_store import MarketDataStore
-from infrastructure.market_data_cache import cache_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +84,7 @@ def build_fundamental_data_gateway() -> FundamentalDataGateway:
     """Build and return a FundamentalDataGateway instance."""
     return FundamentalDataGateway()
 
-def build_monitors(run, monitoring_type, periods_per_year: Optional[int] = None) -> list:
+def build_monitors(run: BacktestRun, monitoring_type, periods_per_year: Optional[int] = None) -> list:
     """Build a list of monitoring objects based on the run and monitoring type."""
     monitors = []
 
@@ -98,6 +99,10 @@ def build_monitors(run, monitoring_type, periods_per_year: Optional[int] = None)
     monitors.append(FactorRegressionDiagnostics(run, periods_per_year=periods_per_year))
 
     return monitors
+
+def build_performance_attribution(run: BacktestRun, annual_trading_days: int) -> PerformanceAttribution:
+    """Build a PerformanceAttribution object for the given backtest run."""
+    return PerformanceAttribution(run, annual_trading_days)
 
 def merge_monitoring_stats(*stats: Optional[MonitoringStats]) -> MonitoringStats:
     """Merge multiple MonitoringStats objects into a single one, preferring non-None values."""
@@ -228,12 +233,19 @@ def _run_strategy(strategy_cfg: dict, market_store_config: MarketStoreConfig, re
                              type(monitor).__name__, strategy_cfg["name"])
 
     monitoring_stats = merge_monitoring_stats(*stats)
+
+    performance_attribution = None
+    try:
+        performance_attribution = build_performance_attribution(run, market_state_config.annual_trading_days).compute_attribution()
+    except Exception:
+        logger.exception("Performance attribution failed for strategy %s; its diagnostics are left out", strategy_cfg["name"])
     
     return StrategyRun(
         run_id=str(uuid.uuid4()),
         strategy_name=strategy_cfg["name"],
         result=portfolio_results,
         monitoring_stats=monitoring_stats,
+        attribution=performance_attribution,
         strategy_config=strategy_cfg,
         metadata={"timestamp": datetime.now(), "username": "bkovalick", "engine_version": "1.0.0"},
     )
@@ -262,16 +274,14 @@ class ExperimentRunner:
 
     def run_parallel(self, progress: Optional[ProgressCallback] = None, max_workers: Optional[int] = None,
                      cancel_event: Optional[threading.Event] = None) -> Experiment:
-        """Run the experiment in parallel using the specified number of workers.
-        Setting cancel_event drops queued strategies, stops running ones at their next
-        progress report, and raises RunCancelled once they have exited."""
+        """Run the experiment in parallel using the specified number of workers."""
         max_workers = max_workers or self.max_workers
         m_cfg = self._get_market_config()
         experiment = self._create_experiment(m_cfg)
         strategies = self.config["strategies"]
 
         logger.info(f"Running {len(strategies)} strategies in parallel with max_workers={max_workers}")
-        self._warm_market_cache(m_cfg)
+        get_market_store(m_cfg)
         needs_manager = progress is not None or cancel_event is not None
         manager = multiprocessing.Manager() if needs_manager else None
         drainer = None
@@ -279,7 +289,7 @@ class ExperimentRunner:
             worker_progress = None
             worker_cancel = None
             if manager is not None:
-                worker_cancel = manager.Event()  # the worker processes' view of cancel_event
+                worker_cancel = manager.Event()
             if progress is not None:
                 queue = manager.Queue()
                 worker_progress = QueueReporter(queue)
@@ -317,15 +327,6 @@ class ExperimentRunner:
         logger.info("Parallel experiment run complete with %s strategy runs", len(experiment.strategy_runs))
         print("Parallel experiment run complete with %s strategy runs" % len(experiment.strategy_runs))
         return experiment
-
-    @staticmethod
-    def _warm_market_cache(m_cfg: MarketStoreConfig) -> None:
-        """Download anything missing once, here, so workers only read from the on-disk cache
-        instead of all hitting yfinance at the same time."""
-        if "yfinance" not in (m_cfg.data_source or {}) or not cache_enabled():
-            return
-        tickers = list(dict.fromkeys([*m_cfg.tickers, m_cfg.benchmark]))
-        YFinanceMarketDataGateway().get_price_data(tickers, m_cfg.start_date, m_cfg.end_date)
 
     def _get_market_config(self) -> MarketStoreConfig:
         """Retrieve the market store configuration from the experiment configuration."""

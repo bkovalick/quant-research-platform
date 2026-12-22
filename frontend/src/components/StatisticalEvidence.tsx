@@ -4,7 +4,7 @@ import {
   ResponsiveContainer, BarChart, Bar, Cell, XAxis, YAxis,
   LineChart, Line, ReferenceLine, Tooltip,
 } from "recharts"
-import { deserializeToArray, getCachedIcSeries, getEffectiveSummary } from "../utils/metricsUtils"
+import { deserializeToArray, getCachedIcSeries, useEffectiveSummary } from "../utils/metricsUtils"
 import type { DateWindow } from "../utils/metricsUtils"
 import { formatStrategyName } from "../utils/strategyName"
 
@@ -14,29 +14,25 @@ import { formatStrategyName } from "../utils/strategyName"
  *
  *   1. Performance  — what happened
  *   2. Attribution  — why (factor regression; the alpha verdict)
- *   3. Robustness   — whether to believe it (bootstrap CI, deflated Sharpe,
- *                     rolling alpha, IC)
+ *   3. Robustness   — whether to believe it (rolling alpha, IC)
  *
- * Expected payload on the selected run (all optional; sections render an
- * empty-state invitation when absent):
+ * Where the data lives on a run (StrategyRun.to_dict() in the backend):
  *
- * run.statistics = {
- *   factor_regression: {
- *     model: "FF5 + MOM",
- *     cov_type: "HAC (Newey-West, 7 lags)",
- *     r_squared: 0.821,
- *     alpha: { coef: 0.000096, t_stat: 0.88, p_value: 0.379 },   // per-period
- *     factors: [{ name: "Mkt-RF", beta: 0.98, t_stat: 56.5, p_value: 0.0 }, ...]
- *   },
- *   bootstrap: { metric: "Sharpe", point: 1.02, ci_low: 0.41, ci_high: 1.58,
- *                n_boot: 2000, method: "stationary block" },
- *   deflated_sharpe: { dsr: 0.62, raw_sharpe: 1.02, n_trials: 24 },
- *   rolling_alpha: [{ date: "2021-03-01", alpha: 0.0002 }, ...],  // per-period
- * }
+ *   run.result.summary          performance metrics; recomputed when a date window is set
+ *   run.result.series           performance over time; rolling_alpha is the annualized
+ *                               1-year Jensen's alpha against the benchmark
+ *   run.monitoring_stats        the source of truth for statistical tests:
+ *     regression_summary = {
+ *       model: "FF5 + MOM",
+ *       cov_type: "HAC (Newey-West, 7 lags)",
+ *       periods_per_year: 252, n_obs: 1752, r_squared: 0.821,
+ *       alpha: { coef: 0.000096, annualized: 0.024, t_stat: 0.88, p_value: 0.379 },  // coef is per period
+ *       factors: [{ name: "Mkt-RF", beta: 0.98, t_stat: 56.5, p_value: 0.0 }, ...],
+ *     }
+ *     ic_statistics.spearman    IC per date; absent when the strategy has no cross-sectional signal
+ *     ic_summary = { mean_ic, t_statistic, p_value, hit_rate, n_observations, ... }
  *
- * IC flows from the existing monitoring payload:
- *   run.monitoring_stats.ic_statistics.spearman  ({ date: value })
- *   run.monitoring_stats.ic_summary              ({ mean_ic, t_statistic, p_value, ... })
+ * New statistical tests belong in monitoring_stats.
  */
 
 interface Props {
@@ -50,6 +46,8 @@ const MONO: CSSProperties = {
 }
 
 export default function StatisticalEvidence({ run, dateWindow }: Props) {
+  const runList = useMemo(() => run ? [run] : [], [run]) 
+  const effectiveSummaries = useEffectiveSummary(runList, dateWindow)
   if (!run) {
     return (
       <section style={container}>
@@ -58,20 +56,11 @@ export default function StatisticalEvidence({ run, dateWindow }: Props) {
       </section>
     )
   }
-
-  const statistics = run.statistics ?? {}
-  const monitoringStats = run.monitoring_stats ?? {}
-  const seriesAlpha = deserializeToArray(run.result?.series?.rolling_alpha)
+  const summary = effectiveSummaries[run.run_id]
+  const regression = run.monitoring_stats?.regression_summary
+  const rollingAlpha = deserializeToArray(run.result?.series?.rolling_alpha)
     .filter(p => p.value != null)
     .map(p => ({ date: p.date, alpha: p.value }))
-  const rollingAlpha = statistics.rolling_alpha?.length ? statistics.rolling_alpha : seriesAlpha
-  const rollingAlphaAnnualized = !statistics.rolling_alpha?.length
-  const stats = {
-    ...statistics,
-    factor_regression: statistics.factor_regression ?? monitoringStats.regression_summary,
-    rolling_alpha: rollingAlpha
-  }
-  const summary = getEffectiveSummary(run, dateWindow)
 
   return (
     <section style={container}>
@@ -84,23 +73,17 @@ export default function StatisticalEvidence({ run, dateWindow }: Props) {
 
       {/* ---- Tier 2: Attribution — why ---- */}
       <Tier n={2} name="Attribution" question="why">
-        {stats.factor_regression
-          ? <FactorRegression reg={stats.factor_regression} />
+        {regression
+          ? <FactorRegression reg={regression} />
           : <EmptyState line="Factor regression not available for this run. It needs the Fama-French factor data, which could not be loaded when the run finished (see the backend log). Run the strategy again once the data source is reachable." />}
       </Tier>
 
       {/* ---- Tier 3: Robustness — whether to believe it ---- */}
       <Tier n={3} name="Robustness" question="whether to believe it">
-        <div style={robustGrid}>
-          {stats.bootstrap
-            ? <BootstrapInterval bs={stats.bootstrap} dsr={stats.deflated_sharpe} />
-            : <EmptyCard title="Bootstrap confidence interval"
-                line="Stationary block bootstrap not computed — resample the return series to put an interval around the Sharpe." />}
-          {stats.rolling_alpha?.length
-            ? <RollingAlpha data={stats.rolling_alpha} annualized={rollingAlphaAnnualized} />
-            : <EmptyCard title="Rolling alpha"
-                line="Rolling factor alpha not computed — a 252-day rolling regression shows whether the edge is stable or episodic." />}
-        </div>
+        {rollingAlpha.length > 0
+          ? <RollingAlpha data={rollingAlpha} />
+          : <EmptyCard title="Rolling alpha"
+              line="Rolling alpha not available — it needs at least a year of returns and a benchmark." />}
         <IcPanel run={run} />
       </Tier>
     </section>
@@ -178,9 +161,6 @@ const PERIOD_LABELS: Record<number, string> = { 252: "day", 52: "week", 12: "mon
 function FactorRegression({ reg }: { reg: any }) {
   const alpha = reg.alpha ?? {}
   const factors: any[] = reg.factors ?? []
-
-  // The backend reports the run's own frequency; 252 is only a fallback for
-  // results produced before periods_per_year was added (those weekly alphas are wrong).
   const periodsPerYear: number = reg.periods_per_year ?? 252
   const periodLabel = PERIOD_LABELS[periodsPerYear] ?? "period"
   const annualizedAlpha: number | null =
@@ -273,78 +253,24 @@ function FactorRegression({ reg }: { reg: any }) {
 
 /* ================= Tier 3: robustness ================= */
 
-function BootstrapInterval({ bs, dsr }: { bs: any; dsr: any }) {
-  // Layout the interval strip on a padded domain
-  const lo = bs.ci_low, hi = bs.ci_high, pt = bs.point
-  const pad = (hi - lo) * 0.25 || 0.5
-  const min = Math.min(lo, 0) - pad
-  const max = hi + pad
-  const pct = (v: number) => ((v - min) / (max - min)) * 100
-
-  const zeroInside = min < 0 && max > 0
-  const ciCrossesZero = lo <= 0 && hi >= 0
-
+function RollingAlpha({ data }: { data: { date: string; alpha: number }[] }) {
   return (
     <div style={card}>
-      <div style={cardTitle}>
-        {bs.metric ?? "Sharpe"} — {bs.method ?? "stationary block"} bootstrap
-        <span style={cardTitleMeta}>{bs.n_boot ? ` · ${bs.n_boot} resamples` : ""}</span>
-      </div>
-
-      <div style={intervalTrackWrap}>
-        <div style={intervalTrack} />
-        {zeroInside && <div style={{ ...zeroTick, left: `${pct(0)}%` }} />}
-        <div style={{
-          ...ciBand,
-          left: `${pct(lo)}%`,
-          width: `${pct(hi) - pct(lo)}%`,
-          background: ciCrossesZero ? "rgba(210,153,34,0.25)" : "rgba(63,185,80,0.25)",
-          borderColor: ciCrossesZero ? "var(--warning)" : "var(--success)",
-        }} />
-        <div style={{ ...pointMarker, left: `${pct(pt)}%` }} title={`Point estimate ${pt.toFixed(2)}`} />
-        {dsr?.dsr != null && (
-          <div style={{ ...dsrMarker, left: `${pct(dsr.dsr)}%` }} title={`Deflated Sharpe ${dsr.dsr.toFixed(2)}`} />
-        )}
-      </div>
-
-      <div style={{ ...intervalLabels, ...MONO }}>
-        <span>{lo.toFixed(2)}</span>
-        <span style={{ color: "var(--text)" }}>{pt.toFixed(2)}</span>
-        <span>{hi.toFixed(2)}</span>
-      </div>
-
-      <div style={cardFoot}>
-        95% CI [{lo.toFixed(2)}, {hi.toFixed(2)}]
-        {ciCrossesZero ? " — interval includes zero." : " — interval excludes zero."}
-        {dsr?.dsr != null && (
-          <> Deflated Sharpe <span style={MONO}>{dsr.dsr.toFixed(2)}</span>
-          {dsr.n_trials ? ` after ${dsr.n_trials} trials` : ""} (hollow marker).</>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function RollingAlpha({ data, annualized = false }: { data: any[]; annualized?: boolean }) {
-  const fmtTick = (v: number) => annualized ? (v * 100).toFixed(0) + "%" : (v * 10000).toFixed(0) + "bp"
-  const fmtValue = (v: number) => annualized ? (v * 100).toFixed(1) + "%/yr" : (v * 10000).toFixed(1) + " bp/period"
-  return (
-    <div style={card}>
-      <div style={cardTitle}>Rolling alpha (1y{annualized ? ", annualized" : ""})</div>
+      <div style={cardTitle}>Rolling alpha (1y, annualized)</div>
       <ResponsiveContainer width="100%" height={140}>
         <LineChart data={data} margin={{ top: 6, right: 8, bottom: 0, left: 0 }}>
           <XAxis dataKey="date" tick={{ fill: "#8b949e", fontSize: 10 }}
             tickFormatter={(d: string) => new Date(d).getFullYear().toString()}
             minTickGap={40} />
           <YAxis tick={{ fill: "#8b949e", fontSize: 10 }} width={44}
-            tickFormatter={fmtTick} />
+            tickFormatter={(v: number) => (v * 100).toFixed(0) + "%"} />
           <ReferenceLine y={0} stroke="#444" strokeDasharray="3 3" />
           <Tooltip content={({ active, payload, label }: any) => {
             if (!active || !payload?.length) return null
             return (
               <div style={tooltipBox}>
                 <div style={{ color: "var(--text-muted)" }}>{label}</div>
-                <div style={MONO}>{fmtValue(payload[0].value)}</div>
+                <div style={MONO}>{(payload[0].value * 100).toFixed(1)}%/yr</div>
               </div>
             )
           }} />
@@ -504,43 +430,10 @@ const verdictBox: CSSProperties = {
 }
 const verdictText: CSSProperties = { color: "var(--text-2)" }
 
-const robustGrid: CSSProperties = {
-  display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 12,
-}
 const card: CSSProperties = {
   border: "1px solid var(--surface-2)", borderRadius: "var(--radius)", padding: "12px 14px", minWidth: 0,
 }
 const cardFoot: CSSProperties = { fontSize: 10, color: "var(--text-muted)", marginTop: 8, lineHeight: 1.5 }
-
-const intervalTrackWrap: CSSProperties = {
-  position: "relative", height: 28, margin: "18px 6px 4px",
-}
-const intervalTrack: CSSProperties = {
-  position: "absolute", top: "50%", left: 0, right: 0, height: 2,
-  background: "var(--surface-2)", transform: "translateY(-50%)",
-}
-const ciBand: CSSProperties = {
-  position: "absolute", top: "50%", height: 12, transform: "translateY(-50%)",
-  border: "1px solid", borderRadius: "var(--radius-sm)",
-}
-const pointMarker: CSSProperties = {
-  position: "absolute", top: "50%", width: 8, height: 8,
-  background: "var(--text)", borderRadius: "50%",
-  transform: "translate(-50%, -50%)", zIndex: 2,
-}
-const dsrMarker: CSSProperties = {
-  position: "absolute", top: "50%", width: 8, height: 8,
-  background: "var(--bg)", border: "1.5px solid var(--text)", borderRadius: "50%",
-  transform: "translate(-50%, -50%)", zIndex: 2,
-}
-const zeroTick: CSSProperties = {
-  position: "absolute", top: 2, bottom: 2, width: 1, background: "var(--danger)",
-  opacity: 0.5,
-}
-const intervalLabels: CSSProperties = {
-  display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--text-muted)",
-  padding: "0 2px",
-}
 
 const emptyBox: CSSProperties = {
   padding: "18px 14px",

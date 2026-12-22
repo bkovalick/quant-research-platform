@@ -34,7 +34,6 @@ export interface RunProgress {
 /** Features the ML signal supports (GET /ml-features), grouped by what each needs. */
 export interface MlFeatureCatalog {
   groups: Record<string, string[]>
-  /** What the backend builds when a strategy lists no features. */
   default: string[]
 }
 
@@ -46,7 +45,6 @@ export async function fetchMlFeatures(): Promise<MlFeatureCatalog> {
 export interface CatalogSignal {
   key: string
   label: string
-  /** signals_config keys this signal reads; kept when it becomes the signal source. */
   config_keys: string[]
 }
 
@@ -54,7 +52,6 @@ export interface CatalogSignal {
 export interface CatalogStrategy {
   key: string
   label: string
-  /** Signals it accepts, in display order; empty when it allocates without a signal. */
   signals: string[]
 }
 
@@ -62,6 +59,21 @@ export interface CatalogStrategy {
 export interface Catalog {
   signals: CatalogSignal[]
   strategies: CatalogStrategy[]
+}
+
+export type Summary = Record<string, number | null>
+
+/** Body of POST /compute_summary; mirrors ComputeSummaryRequest in api_schemas.py. */
+export interface ComputeSummaryRequest {
+  dates: string[]
+  returns: (number | null)[]
+  turnover: (number | null)[]
+  benchmark_returns: (number | null)[]
+  trading_costs?: (number | null)[] | null
+  market_store_config: Record<string, unknown>
+  market_state_config: Record<string, unknown>
+  warmup_periods?: number
+  window_offset?: number
 }
 
 export async function fetchCatalog(): Promise<Catalog> {
@@ -117,6 +129,12 @@ export async function runExperimentWithProgress(
 
   const { data: experiment } = await axios.get(`${API}/experiments/${jobId}/result`)
   return { experiment, save: progress.save }
+}
+
+export async function computeSummary(request: ComputeSummaryRequest): Promise<Summary> {
+  const { data: summary } = await axios.post<Summary>(`${API}/compute_summary`, request)
+  if (!summary) throw new Error("Failed to compute summary")
+  return summary
 }
 
 export interface UploadedPriceCsv {

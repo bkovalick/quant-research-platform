@@ -42,3 +42,6 @@ class ComputeSummaryRequest(BaseModel):
     market_store_config: Dict[str, Any]
     market_state_config: Dict[str, Any]
     warmup_periods: int = 0
+    # Index of the window's first row in the full run. When given, warmup_periods is ignored and the
+    # warmup is the part of the full run's lookback_window that falls inside the window.
+    window_offset: Optional[int] = None
