@@ -69,11 +69,11 @@ def test_covariance_ignores_incomplete_columns_instead_of_dropping_rows():
 
 def test_backtest_gives_no_weight_until_tradable_and_returns_stay_finite():
     state = _market_state()
-    problem = RebalanceProblem({
-        "investment_universe": ["A", "B", "LATE"],
-        "rebalance_frequency": "daily",
-        "initial_weights": {"A": 0.4, "B": 0.3, "LATE": 0.3},
-    })
+    problem = RebalanceProblem(
+        investment_universe=["A", "B", "LATE"],
+        rebalance_frequency="daily",
+        initial_weights={"A": 0.4, "B": 0.3, "LATE": 0.3},
+    )
     portfolio = Portfolio()
     signal_factory = SimpleNamespace(update=lambda cursor, date: None, build_signals=lambda: {})
     engine = BacktestingEngine(portfolio, EqualWeightStrategy(problem), state, signal_factory)

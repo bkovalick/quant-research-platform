@@ -52,7 +52,7 @@ src/
 ├── infrastructure/       yfinance gateway, DuckDB persistence
 ├── models/               data containers (RebalanceProblem, BacktestResult, StrategyRun)
 ├── reference/            asset class and sector maps
-├── services/             factories, RebalanceProblemBuilder, SignalFactory
+├── services/             factories, SignalFactory
 ├── simulation/           BacktestingEngine
 └── utils/                lookback windows, rebalance step logic
 ```
@@ -89,7 +89,7 @@ experiment = ExperimentRunner(config).run_parallel()
 Per strategy that resolves to:
 
 ```python
-problem   = RebalanceProblemBuilder(rebalance_config, market_state).build()
+problem   = RebalanceProblem.from_config(rebalance_config, market_state, store_config, state_config)
 optimizer = OptimizerFactory.create_optimizer(problem.optimizer_type)
 strategy  = StrategyFactory.create_strategy(problem, optimizer)
 

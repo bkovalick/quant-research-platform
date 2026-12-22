@@ -39,8 +39,9 @@ def _signal(returns, forecast_type="rolling"):
 
 
 def _rebalance(signal, cash_allocation=0.0, universe=("LOW", "HIGH", "FLAT", "CASH")):
-    strategy = InverseVolStrategy(RebalanceProblem({"signal_source": "volatility_forecast",
-                                                    "cash_allocation": cash_allocation}))
+    strategy = InverseVolStrategy(RebalanceProblem(investment_universe=list(universe),
+                                                   signal_source="volatility_forecast",
+                                                   cash_allocation=cash_allocation))
     context = SimpleNamespace(signals={"volatility_forecast": signal}, investment_universe=list(universe),
                               current_weights=pd.Series(0.0, index=list(universe)))
     return strategy.rebalance(context).target_weights

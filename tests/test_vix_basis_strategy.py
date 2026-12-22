@@ -36,7 +36,7 @@ def _context(signal):
 
 
 def _strategy():
-    return VixBasisStrategy(RebalanceProblem({"signal_source": "vix_basis"}))
+    return VixBasisStrategy(RebalanceProblem(investment_universe=[], signal_source="vix_basis"))
 
 
 @pytest.mark.parametrize("side, ratio, expected", [

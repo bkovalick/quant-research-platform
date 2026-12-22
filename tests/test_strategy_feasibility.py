@@ -77,26 +77,24 @@ def test_ls_market_neutral_ml_one_off_date_is_feasible_after_warmup():
     market_state.cursor = market_state.lookback_window + 5
 
     rebalance_problem = RebalanceProblem(
-        {
-            "n_assets": len(TICKERS),
-            "optimizer_type": "portfolio_optimizer",
-            "strategy_type": "systematic_strategy",
-            "initial_weights": START_WEIGHTS,
-            "cash_allocation": 0.0,
-            "rebalance_frequency": "weekly",
-            "risk_aversion": 2.5,
-            "turnover_limit": 0.5,
-            "min_position_size": -0.06,
-            "max_position_size": 0.06,
-            "concentration_strength": 1,
-            "optimizer_vol_constraint": 0.2,
-            "signal_source": "ml_cross_sectional",
-            "investment_universe": TICKERS,
-            "max_long": 0.8,
-            "max_short": 0.8, "max_beta_exposure": 0.15, "beta_vector": np.array([0.8, 0.6, -0.4, 0.2], dtype=float),
-            "sector_constraints": {"Information Technology": [-0.1, 0.1]},
-            "sector_map": {ticker: "Information Technology" for ticker in TICKERS}
-        }
+        optimizer_type="portfolio_optimizer",
+        strategy_type="systematic_strategy",
+        initial_weights=START_WEIGHTS,
+        cash_allocation=0.0,
+        rebalance_frequency="weekly",
+        risk_aversion=2.5,
+        turnover_limit=0.5,
+        min_position_size=-0.06,
+        max_position_size=0.06,
+        concentration_strength=1,
+        optimizer_vol_constraint=0.2,
+        signal_source="ml_cross_sectional",
+        investment_universe=TICKERS,
+        max_long=0.8,
+        max_short=0.8,
+        max_beta_exposure=0.15,
+        sector_constraints={"Information Technology": [-0.1, 0.1]},
+        sector_map={ticker: "Information Technology" for ticker in TICKERS},
     )
 
     optimizer = OptimizerFactory.create_optimizer(rebalance_problem.optimizer_type)
