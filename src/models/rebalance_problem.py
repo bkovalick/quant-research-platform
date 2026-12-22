@@ -44,7 +44,7 @@ class RebalanceProblem:
 
     # Same names as StrategyRulesConfig
     vol_target: Optional[float] = None
-    vol_max_leverage: Optional[float] = None
+    vol_max_leverage: float = 1.0
 
     @classmethod
     def from_config(cls,

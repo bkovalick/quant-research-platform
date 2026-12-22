@@ -35,13 +35,13 @@ class ConstraintsConfig:
 @dataclass(frozen=True)
 class StrategyRulesConfig:
     vol_target: Optional[float] = None
-    vol_max_leverage: Optional[float] = None
+    vol_max_leverage: float = 1.0   # 1.0 only shrinks positions; above 1.0 can borrow
 
     @classmethod
     def from_dict(cls, d: dict) -> "StrategyRulesConfig":
         return cls(
             vol_target=d.get("vol_target", None),
-            vol_max_leverage=d.get("vol_max_leverage", None),
+            vol_max_leverage=d.get("vol_max_leverage", 1.0),
         )
 
 @dataclass(frozen=True)

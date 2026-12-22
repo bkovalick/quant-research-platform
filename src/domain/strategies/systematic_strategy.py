@@ -1,4 +1,5 @@
 import logging
+from dataclasses import replace
 
 from domain.strategies.base_strategy import BaseStrategy
 from domain.optimizers.target_weight_optimizer import TargetWeightOptimizer
@@ -44,4 +45,7 @@ class SystematicStrategy(BaseStrategy):
             rebalance_context.cursor,
         )
 
-        return rebalance_solution
+        if self.rebalance_problem.vol_target is None or rebalance_solution.held:
+            return rebalance_solution
+        return replace(rebalance_solution, target_weights=self._apply_vol_targeting(
+            active_signal, rebalance_solution.target_weights))
