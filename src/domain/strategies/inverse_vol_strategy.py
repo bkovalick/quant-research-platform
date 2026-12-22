@@ -1,3 +1,5 @@
+from typing import Optional
+
 import numpy as np
 import pandas as pd
 
@@ -27,13 +29,11 @@ class InverseVolStrategy(BaseStrategy):
 
     def rebalance(self, rebalance_context: RebalanceContext) -> RebalanceSolution:
         active_signal = rebalance_context.signals.get(self.rebalance_problem.signal_source)
-        if active_signal is None:
-            target_weights = pd.Series(
-                rebalance_context.current_weights,
-                index=rebalance_context.investment_universe,
-            )
-        else:
+        target_weights = None
+        if active_signal is not None:
             target_weights = self._run_inverse_vol_strategy(rebalance_context, active_signal)
+        if target_weights is None:   # no signal, or no asset has a usable forecast
+            return RebalanceSolution.hold(rebalance_context.current_weights, rebalance_context.investment_universe)
         return RebalanceSolution(
             target_weights=target_weights,
             sell_allocations={},
@@ -43,7 +43,7 @@ class InverseVolStrategy(BaseStrategy):
 
     def _run_inverse_vol_strategy(self,
                                   rebalance_context: RebalanceContext,
-                                  active_signal: VolatilityForecastingSignals) -> pd.Series:
+                                  active_signal: VolatilityForecastingSignals) -> Optional[pd.Series]:
         if not isinstance(active_signal, VolatilityForecastingSignals):
             raise TypeError("Active signal must be of type VolatilityForecastingSignals")
         config = active_signal.signals_cfg.inverse_vol
@@ -56,7 +56,7 @@ class InverseVolStrategy(BaseStrategy):
         vols = self._get_volatility_forecast(active_signal, config).reindex(risky).where(tradable.reindex(risky))
         usable = vols.where(np.isfinite(vols) & (vols > 0))
         if usable.notna().sum() == 0:
-            return pd.Series(rebalance_context.current_weights, index=universe)
+            return None
 
         inverse_vol = 1.0 / usable
         cash_weight = float(self.rebalance_problem.cash_allocation or 0.0) if CASH in universe else 0.0

@@ -165,7 +165,7 @@ class BacktestingEngine:
     @staticmethod
     def _apply_leverage(solution: RebalanceSolution, rebalance_problem: RebalanceProblem) -> RebalanceSolution:
         leverage = getattr(rebalance_problem, "leverage", 1.0)
-        if leverage == 1.0:
+        if leverage == 1.0 or solution.held:   # held weights already include the leverage
             return solution
         return replace(solution, target_weights=solution.target_weights * leverage)
 
