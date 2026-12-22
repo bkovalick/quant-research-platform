@@ -81,8 +81,7 @@
         "apply_tax_objective": false,
         "strategy_rules": {
           "vol_target": 0.15,
-          "vol_lookback_days": "1m",
-          "vol_max_leverage": 1.5
+          "vol_max_leverage": 1.0
         },
         "constraints": {
           "concentration_strength": 1,
@@ -214,8 +213,7 @@
         "rebalance_frequency": "weekly",
         "strategy_rules": {
           "vol_target": 0.15,
-          "vol_lookback_days": "1m",
-          "vol_max_leverage": 1.5
+          "vol_max_leverage": 1.0
         },
         "constraints": {
           "concentration_strength": 1,

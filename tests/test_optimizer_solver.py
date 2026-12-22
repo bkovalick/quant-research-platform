@@ -65,3 +65,4 @@ def assert_kept_current_weights(solution):
     assert solution.sell_allocations == {}
     assert solution.realized_tax_cost == 0.0
     assert solution.tracking_error == 0.0
+    assert solution.held

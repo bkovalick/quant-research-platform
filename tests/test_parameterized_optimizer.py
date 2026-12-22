@@ -33,16 +33,16 @@ class Signal:
 
 
 def _problem():
-    return RebalanceProblem({
-        "investment_universe": TICKERS, "n_assets": len(TICKERS), "initial_weights": {},
-        "risk_aversion": 2.0, "transaction_cost": 0.003, "concentration_strength": 1,
-        "turnover_limit": 1.0, "min_position_size": 0.0, "max_position_size": 0.4,
-        "max_beta_exposure": 1.2, "max_long": 1.0, "max_short": 0.0,   # long-only, net 1.0
-        "asset_class_map": {"Equity": [(0, "A"), (1, "B"), (2, "C"), (3, "D")],
+    return RebalanceProblem(
+        investment_universe=TICKERS,
+        risk_aversion=2.0, transaction_cost=0.003, concentration_strength=1,
+        turnover_limit=1.0, min_position_size=0.0, max_position_size=0.4,
+        max_beta_exposure=1.2, max_long=1.0, max_short=0.0,   # long-only, net 1.0
+        asset_class_map={"Equity": [(0, "A"), (1, "B"), (2, "C"), (3, "D")],
                             "Fixed Income": [(4, "BOND")], "Cash": (5, "CASH")},
-        "asset_class_constraints": {"Equity": [0.6, 0.95], "Fixed Income": [0.05, 0.3]},
-        "sector_map": None, "sector_constraints": None,
-    })
+        asset_class_constraints={"Equity": [0.6, 0.95], "Fixed Income": [0.05, 0.3]},
+        sector_map=None, sector_constraints=None,
+    )
 
 
 def _context(problem, current, tradable):

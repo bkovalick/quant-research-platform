@@ -30,12 +30,9 @@ class VixBasisStrategy(BaseStrategy):
     def rebalance(self, rebalance_context: RebalanceContext) -> RebalanceSolution:
         active_signal = rebalance_context.signals.get(self.rebalance_problem.signal_source)
         if active_signal is None:
-            target_weights = pd.Series(
-                rebalance_context.current_weights,
-                index=rebalance_context.investment_universe,
-            )
-        else:
-            target_weights = self._run_vix_basis_strategy(rebalance_context, active_signal)
+            return RebalanceSolution.hold(rebalance_context.current_weights, rebalance_context.investment_universe)
+
+        target_weights = self._run_vix_basis_strategy(rebalance_context, active_signal)
         return RebalanceSolution(
             target_weights=target_weights,
             sell_allocations={},

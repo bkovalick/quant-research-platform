@@ -19,11 +19,11 @@ from simulation.backtesting_engine import BacktestingEngine
 from domain.market_state import MarketState
 from services.strategy_factory import StrategyFactory
 from services.optimizer_factory import OptimizerFactory
-from services.rebalance_problem_builder import RebalanceProblemBuilder
 from services.signals_factory import SignalFactory, check_signal_settings
 from models.strategy_run import StrategyRun
 from models.market_config import MarketStoreConfig, MarketStateConfig
 from models.rebalance_config import RebalanceProblemConfig
+from models.rebalance_problem import RebalanceProblem
 from models.signals_config import SignalsConfig
 from models.experiment import Experiment
 from models.backtest_result import BacktestResult
@@ -188,9 +188,10 @@ def _run_strategy(strategy_cfg: dict, market_store_config: MarketStoreConfig, re
     market_state_config = build_market_state_config(strategy_cfg)
     market_state = MarketState(market_store, market_state_config)
 
-    rebalance_problem = RebalanceProblemBuilder(
-        RebalanceProblemConfig.from_dict(strategy_cfg["rebalance_problem"]), market_state
-    ).build()
+    rebalance_problem = RebalanceProblem.from_config(
+        RebalanceProblemConfig.from_dict(strategy_cfg["rebalance_problem"]), market_state,
+        market_store_config, market_state_config
+    )
     
     optimizer = OptimizerFactory.create_optimizer(rebalance_problem.optimizer_type, rebalance_problem)
     tax_lot_ledger = build_tax_lot_ledger(rebalance_problem)

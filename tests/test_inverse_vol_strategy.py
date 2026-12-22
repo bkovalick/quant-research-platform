@@ -39,8 +39,9 @@ def _signal(returns, forecast_type="rolling"):
 
 
 def _rebalance(signal, cash_allocation=0.0, universe=("LOW", "HIGH", "FLAT", "CASH")):
-    strategy = InverseVolStrategy(RebalanceProblem({"signal_source": "volatility_forecast",
-                                                    "cash_allocation": cash_allocation}))
+    strategy = InverseVolStrategy(RebalanceProblem(investment_universe=list(universe),
+                                                   signal_source="volatility_forecast",
+                                                   cash_allocation=cash_allocation))
     context = SimpleNamespace(signals={"volatility_forecast": signal}, investment_universe=list(universe),
                               current_weights=pd.Series(0.0, index=list(universe)))
     return strategy.rebalance(context).target_weights
@@ -65,3 +66,13 @@ def test_missing_inverse_vol_block_is_a_clear_error():
     signal = VolatilityForecastingSignals(state, SignalsConfig.from_dict({}))
     with pytest.raises(ValueError, match="signals_config.inverse_vol"):
         _rebalance(signal)
+
+
+def test_no_usable_forecast_is_a_hold():
+    flat = pd.DataFrame(0.0, index=_returns().index, columns=_returns().columns)
+    context = SimpleNamespace(signals={"volatility_forecast": _signal(flat)}, investment_universe=["LOW", "HIGH"],
+                              current_weights=pd.Series({"LOW": 0.9, "HIGH": 0.6}))
+    strategy = InverseVolStrategy(RebalanceProblem(investment_universe=["LOW", "HIGH"],
+                                                   signal_source="volatility_forecast"))
+    solution = strategy.rebalance(context)
+    assert solution.held and solution.target_weights.tolist() == [0.9, 0.6]

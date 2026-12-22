@@ -79,8 +79,7 @@
         "apply_tax_objective": false,
         "strategy_rules": {
           "vol_target": 0.15,
-          "vol_lookback_days": "1m",
-          "vol_max_leverage": 1.5
+          "vol_max_leverage": 1.0
         },
         "constraints": {
           "concentration_strength": 1,
@@ -88,7 +87,6 @@
           "turnover_limit": 1.0,
           "min_position_size": 0.0,
           "max_position_size": 0.1,
-          "max_positions": 60,
           "asset_class_constraints": {
             "Equity": [
               0.75,
