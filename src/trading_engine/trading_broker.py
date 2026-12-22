@@ -28,10 +28,7 @@ class AlpacaBroker(TradingBroker):
         self._submitted_orders: list[AlpacaOrder] = []
 
     def execute_orders(self, orders: list[Order]) -> list[AlpacaOrder]:
-        """Submit orders in sequence, stopping at the first failure.
-
-        Orders submitted before the failure stay live.
-        """
+        """Submit orders in sequence, stopping at the first failure."""
         submitted = []
         for order in orders:
             self._total_orders.append(order)

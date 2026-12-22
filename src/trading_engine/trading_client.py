@@ -5,20 +5,6 @@ from alpaca.trading.requests import LimitOrderRequest, MarketOrderRequest
 
 from trading_engine.trading_models import Order, Position, TradingPortfolio
 
-# trading_client = TradingClient("YOUR_PAPER_KEY", "YOUR_PAPER_SECRET", paper=True)
-
-# account = trading_client.get_account()
-# print(f"Portfolio value: {account.portfolio_value}")
-
-# order_data = MarketOrderRequest(
-#     symbol="SPY",
-#     qty=1,
-#     side=OrderSide.BUY,
-#     time_in_force=TimeInForce.DAY,
-# )
-# order = trading_client.submit_order(order_data=order_data)
-# print(f"Submitted order ID: {order.id}")
-
 class AlpacaTradingClient:
     def __init__(self, api_key: str, api_secret: str, paper: bool = True):
         self.paper = paper
