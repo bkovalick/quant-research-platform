@@ -34,7 +34,7 @@ def _market_state() -> MarketState:
         "SPY": 400 * np.cumprod(1 + rng.normal(0, 0.01, N_DAYS)),
     }, index=dates)
     prices.iloc[:LISTS_AT, prices.columns.get_loc("LATE")] = np.nan       # lists on day LISTS_AT
-    store = SimpleNamespace(prices=prices, benchmark="SPY", apply_market_caps=False, transaction_cost=0.0)
+    store = SimpleNamespace(prices=prices, benchmark="SPY")
     config = MarketStateConfig.from_dict({
         "market_frequency": "d", "lookback_window_key": "1m",
         "investment_universe": ["A", "B", "LATE"],

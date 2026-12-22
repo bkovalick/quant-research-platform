@@ -17,10 +17,7 @@ class MarketState:
                  state_config: MarketStateConfig):
         """ Stores the current state of the market """
 
-        # Store the market data store and related attributes
         self.store = store
-        self.apply_market_caps = store.apply_market_caps
-        self.transaction_cost = store.transaction_cost
 
         # Store the market state configuration
         self._pit_members: set = set()
@@ -29,7 +26,6 @@ class MarketState:
         self.market_frequency = state_config.market_frequency
         self.lookback_window = state_config.lookback_window
         self.exogenous_tickers = state_config.exogenous_tickers
-        self.cash_allocation = state_config.cash_allocation
         self.annual_trading_days = state_config.annual_trading_days
         self.setup(store, state_config)
 
@@ -93,11 +89,7 @@ class MarketState:
         columns = self.investment_prices.columns
         if not self._pit_members:
             return pd.Series(True, index=columns)
-        universe = self.store.historical_sp500_universe
-        snapshots = universe.loc[:self.investment_prices.index[cursor]]
-        members = set()
-        if len(snapshots):
-            members = {t.strip() for t in str(snapshots["tickers"].iloc[-1]).split(",")}
+        members = self.store.sp500_membership.members_on(self.investment_prices.index[cursor])
         return pd.Series([t not in self._pit_members or t in members for t in columns], index=columns)
 
     def advance(self) -> None:
@@ -117,30 +109,6 @@ class MarketState:
             self.cursor - self.lookback_window : self.cursor
         ]
         return lookback_returns
-    
-    def signal_lookback_prices(self) -> pd.DataFrame:
-        """Return the historical prices of the signal universe over the lookback window."""
-        window = self.signal_prices.iloc[
-            self.cursor - self.lookback_window : self.cursor
-        ]
-        return window
-
-    def signal_lookback_returns(self) -> pd.DataFrame:
-        """Return the historical returns of the signal universe over the lookback window."""
-        lookback_returns = self.signal_returns.iloc[
-            self.cursor - self.lookback_window : self.cursor
-        ]
-        return lookback_returns    
-    
-    def signal_normalized_prices(self) -> pd.DataFrame:
-        """Return the normalized historical prices of the signal universe over the lookback window."""
-        w = self.signal_lookback_prices()
-        return w / w.iloc[0]
-    
-    def normalized_prices(self) -> pd.DataFrame:
-        """Return the normalized historical prices of the investment universe over the lookback window."""
-        w = self.lookback_prices()
-        return w / w.iloc[0]
     
     def current_date(self) -> datetime:
         """Return the current date of the market state cursor."""
@@ -163,10 +131,10 @@ class MarketState:
                                  "include_sp500_members with a historical_sp500_tickers_path")
             return explicit
 
-        if getattr(store, "_historical_sp500_universe", None) is None:
+        if store.sp500_membership is None:
             raise ValueError("include_sp500_members needs market_store_config.historical_sp500_tickers_path")
         priced = set(store.prices.columns)
-        members = sorted(t for t in store.historical_sp500_tickers if t in priced)
+        members = sorted(t for t in store.sp500_membership.all_tickers() if t in priced)
         self._pit_members = set(members)
         extras = [t for t in listed if t not in self._pit_members]
         return members + extras + (["CASH"] if has_cash else [])

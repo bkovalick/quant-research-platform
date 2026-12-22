@@ -2,6 +2,7 @@ import logging
 
 from models.rebalance_problem import RebalanceProblem
 from models.rebalance_config import RebalanceProblemConfig
+from models.market_config import MarketStoreConfig, MarketStateConfig
 from domain.market_state import MarketState
 from utils.lookback_windows import LOOKBACK_WINDOWS
 
@@ -12,9 +13,13 @@ class RebalanceProblemBuilder:
 
     def __init__(self, 
                  rebalance_config: RebalanceProblemConfig, 
-                 market_state: MarketState):
+                 market_state: MarketState,
+                 market_store_config: MarketStoreConfig,
+                 market_state_config: MarketStateConfig):
         self.rebalance_config = rebalance_config
         self.market_state = market_state
+        self.market_store_config = market_store_config
+        self.market_state_config = market_state_config
         logger.debug(
             "Initialized RebalanceProblemBuilder with optimizer=%s strategy=%s",
             rebalance_config.optimizer_type,
@@ -46,7 +51,7 @@ class RebalanceProblemBuilder:
                                tickers: list, 
                                n_assets: int) -> dict: 
         """ Determines the initial weight vector based on the rebalance configuration."""
-        if self.market_state.apply_market_caps:
+        if self.market_store_config.apply_market_caps:
             logger.debug("Building initial weights from market caps for %s assets", n_assets)
             return self._build_init_weights_from_mkt_caps()
 
@@ -70,7 +75,7 @@ class RebalanceProblemBuilder:
     def build(self) -> RebalanceProblem:
         """Build and return a RebalanceProblem instance."""
         n_assets = len(self.market_state.investment_universe)
-        cash_allocation = self.market_state.cash_allocation
+        cash_allocation = self.market_state_config.cash_allocation
         investment_universe = self.market_state.investment_universe
         logger.info(
             "Building rebalance problem for %s assets with cash_allocation=%s",
@@ -104,7 +109,7 @@ class RebalanceProblemBuilder:
             "vol_lookback_days": self._resolve_window(self.rebalance_config.strategy_rules.vol_lookback_days),
             "vol_max_leverage": self.rebalance_config.strategy_rules.vol_max_leverage,
             "signal_source": self.rebalance_config.signal_source,
-            "transaction_cost": self.market_state.transaction_cost,
+            "transaction_cost": self.market_store_config.transaction_cost,
             "starting_portfolio_value": self.rebalance_config.starting_portfolio_value,
             "cash_infusion": self.rebalance_config.cash_infusion,
             "monitoring_type": self.rebalance_config.monitoring_type,

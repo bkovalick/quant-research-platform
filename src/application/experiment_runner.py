@@ -183,7 +183,8 @@ def _run_strategy(strategy_cfg: dict, market_store_config: MarketStoreConfig, re
     market_state = MarketState(market_store, market_state_config)
 
     rebalance_problem = RebalanceProblemBuilder(
-        RebalanceProblemConfig.from_dict(strategy_cfg["rebalance_problem"]), market_state
+        RebalanceProblemConfig.from_dict(strategy_cfg["rebalance_problem"]), market_state,
+        market_store_config, market_state_config
     ).build()
     
     optimizer = OptimizerFactory.create_optimizer(rebalance_problem.optimizer_type, rebalance_problem)
