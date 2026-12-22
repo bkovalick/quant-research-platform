@@ -24,10 +24,6 @@ class RebalanceProblem:
         return self._data.get("strategy_type", "fwp_strategy")
     
     @property
-    def apply_sharpe_objective(self) -> bool:
-        return self._data.get("apply_sharpe_objective", False)
-
-    @property
     def apply_tax_objective(self) -> bool:
         return self._data.get("apply_tax_objective", False)
 
@@ -79,10 +75,6 @@ class RebalanceProblem:
         return self._data.get("max_position_size", None) 
 
     @property
-    def max_number_of_positions(self) -> int:
-        return self._data.get("max_number_of_positions", None)
-    
-    @property
     def asset_class_constraints(self) -> int:
         return self._data.get("asset_class_constraints", None)
     
@@ -120,10 +112,6 @@ class RebalanceProblem:
         return self._data.get("vol_target", None)
     
     @property
-    def vol_lookback_days(self) -> float:
-        return self._data.get("vol_lookback_days", None)
-    
-    @property
     def vol_max_leverage(self) -> float:
         return self._data.get("vol_max_leverage", None)
     
@@ -134,14 +122,6 @@ class RebalanceProblem:
     @property
     def transaction_cost(self) -> float:
         return self._data.get("transaction_cost", 0.0)
-    
-    @property
-    def starting_portfolio_value(self) -> float:
-        return self._data.get("starting_portfolio_value", 10000)
-    
-    @property
-    def cash_infusion(self) -> float:
-        return self._data.get("cash_infusion", 1000)
     
     @property
     def monitoring_type(self) -> str:

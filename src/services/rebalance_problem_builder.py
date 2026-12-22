@@ -4,7 +4,6 @@ from models.rebalance_problem import RebalanceProblem
 from models.rebalance_config import RebalanceProblemConfig
 from models.market_config import MarketStoreConfig, MarketStateConfig
 from domain.market_state import MarketState
-from utils.lookback_windows import LOOKBACK_WINDOWS
 
 logger = logging.getLogger(__name__)
 
@@ -26,21 +25,6 @@ class RebalanceProblemBuilder:
             rebalance_config.strategy_type,
         )
 
-    def _resolve_window(self, value):
-        """Resolve a duration string (e.g. '1m') or raw int to a period count. Returns None if value is None."""
-        if value is None:
-            return None
-        if isinstance(value, str):
-            freq_map = LOOKBACK_WINDOWS.get(self.market_state.market_frequency, LOOKBACK_WINDOWS["d"])
-            if value not in freq_map:
-                valid = sorted(freq_map.keys())
-                raise ValueError(
-                    f"Invalid duration key {value!r} for market_frequency={self.market_state.market_frequency!r}. "
-                    f"Valid keys: {valid}"
-                )
-            return freq_map[value]
-        return int(value)
-    
     def _build_init_weights_from_mkt_caps(self) -> dict:
         """Builds the initial weight vector based on market capitalization weights."""
         market_caps = self.market_state.market_caps
@@ -87,7 +71,6 @@ class RebalanceProblemBuilder:
             "n_assets": n_assets,
             "optimizer_type": self.rebalance_config.optimizer_type,
             "strategy_type": self.rebalance_config.strategy_type,
-            "apply_sharpe_objective": self.rebalance_config.apply_sharpe_objective,
             "apply_tax_objective": self.rebalance_config.apply_tax_objective,
             "initial_weights": initial_weights,
             "cash_allocation": cash_allocation,
@@ -96,7 +79,6 @@ class RebalanceProblemBuilder:
             "turnover_limit": self.rebalance_config.constraints.turnover_limit,
             "min_position_size": self.rebalance_config.constraints.min_position_size,
             "max_position_size": self.rebalance_config.constraints.max_position_size,
-            "max_number_of_positions": self.rebalance_config.constraints.max_number_of_positions,
             "asset_class_constraints": self.rebalance_config.constraints.asset_class_constraints,
             "sector_constraints": self.rebalance_config.constraints.sector_constraints,
             "concentration_strength": self.rebalance_config.constraints.concentration_strength,
@@ -106,12 +88,9 @@ class RebalanceProblemBuilder:
             "signal_universe": self.market_state.signal_universe,
             "optimizer_vol_constraint": self.rebalance_config.constraints.optimizer_vol_constraint,
             "vol_target": self.rebalance_config.strategy_rules.vol_target,
-            "vol_lookback_days": self._resolve_window(self.rebalance_config.strategy_rules.vol_lookback_days),
             "vol_max_leverage": self.rebalance_config.strategy_rules.vol_max_leverage,
             "signal_source": self.rebalance_config.signal_source,
             "transaction_cost": self.market_store_config.transaction_cost,
-            "starting_portfolio_value": self.rebalance_config.starting_portfolio_value,
-            "cash_infusion": self.rebalance_config.cash_infusion,
             "monitoring_type": self.rebalance_config.monitoring_type,
             "max_long": self.rebalance_config.constraints.max_long,
             "max_short": self.rebalance_config.constraints.max_short,

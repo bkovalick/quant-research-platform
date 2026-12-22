@@ -1304,7 +1304,6 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                       ["Max Short Exposure", "max_short", "Maximum short weight. Default to 0 for a long only portfolio (long must be 1)."],
                       ["Max Pos", "max_position_size", "Maximum weight any single position can hold (e.g. 0.10 = 10% of portfolio)"],
                       ["Min Pos", "min_position_size", "Minimum weight for any held position; prevents trivially small allocations"],
-                      ["Max #", "max_positions", "Maximum number of simultaneous positions in the portfolio"],
                       ["Turnover", "turnover_limit", "Maximum allowable portfolio turnover per rebalance period"],
                       ["Risk Aversion", "risk_aversion", "0.10 — barely penalizes risk, near pure return maximization\n1.0 — balanced, textbook mean-variance\n2.5 — moderately risk averse, common in institutional settings\n5.0+ — conservative, heavily penalizes variance"],
                       ["Vol Limit", "optimizer_vol_constraint", "Maximum annualized portfolio volatility the optimizer will target; leave blank for unconstrained"],

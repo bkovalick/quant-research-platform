@@ -88,7 +88,6 @@ def test_ls_market_neutral_ml_one_off_date_is_feasible_after_warmup():
             "turnover_limit": 0.5,
             "min_position_size": -0.06,
             "max_position_size": 0.06,
-            "max_number_of_positions": len(TICKERS),
             "concentration_strength": 1,
             "optimizer_vol_constraint": 0.2,
             "signal_source": "ml_cross_sectional",
