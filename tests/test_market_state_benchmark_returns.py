@@ -38,8 +38,6 @@ def _build_market_state(market_frequency="d"):
     store = SimpleNamespace(
         prices=prices,
         benchmark="SPY",
-        apply_market_caps=False,
-        transaction_cost=0.0,
     )
     config = MarketStateConfig.from_dict(
         {

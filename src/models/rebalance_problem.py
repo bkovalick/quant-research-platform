@@ -1,163 +1,87 @@
+from __future__ import annotations
 
-class RebalanceProblem:    
-    """
-    Pure data container for a prepared rebalance problem.
-    Attributes are accessed via properties.
-    """
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Dict, List, Optional
 
-    def __init__(self, prepared_data: dict):
-        self._data = dict(prepared_data)
+from models.market_config import MarketStateConfig, MarketStoreConfig
+from models.rebalance_config import RebalanceProblemConfig
 
-    def to_dict(self):
-        return dict(self._data)
-        
+if TYPE_CHECKING:
+    from domain.market_state import MarketState
+
+
+@dataclass(frozen=True)
+class RebalanceProblem:
+    """Everything the strategy and optimizer need to know to rebalance."""
+    investment_universe: List[str]
+    initial_weights: Dict[str, float] = field(default_factory=dict)
+    cash_allocation: float = 0.0
+    transaction_cost: float = 0.0
+    asset_class_map: Optional[dict] = None
+    sector_map: Optional[dict] = None
+
+    strategy_type: Optional[str] = None
+    optimizer_type: Optional[str] = None
+    signal_source: str = "risk_return"
+    monitoring_type: str = "long_only"
+    rebalance_frequency: Optional[str] = None
+    apply_tax_objective: bool = False
+    leverage: float = 1.0
+    financing_spread: float = 0.005
+
+    # Same names as ConstraintsConfig
+    risk_aversion: float = 1.0
+    turnover_limit: Optional[float] = None
+    min_position_size: Optional[float] = None
+    max_position_size: Optional[float] = None
+    asset_class_constraints: Optional[Dict[str, List[float]]] = None
+    sector_constraints: Optional[Dict[str, List[float]]] = None
+    concentration_strength: float = 1.0
+    optimizer_vol_constraint: Optional[float] = None
+    max_long: Optional[float] = None
+    max_short: Optional[float] = None
+    max_beta_exposure: Optional[float] = None
+
+    # Same names as StrategyRulesConfig
+    vol_target: Optional[float] = None
+    vol_max_leverage: Optional[float] = None
+
+    @classmethod
+    def from_config(cls,
+                    config: RebalanceProblemConfig,
+                    market_state: MarketState,
+                    store_config: MarketStoreConfig,
+                    state_config: MarketStateConfig) -> RebalanceProblem:
+        return cls(
+            investment_universe=market_state.investment_universe,
+            initial_weights=_initial_weights(config, market_state, store_config, state_config),
+            cash_allocation=state_config.cash_allocation,
+            transaction_cost=store_config.transaction_cost,
+            asset_class_map=market_state.asset_class_map,
+            sector_map=market_state.sector_map,
+            strategy_type=config.strategy_type,
+            optimizer_type=config.optimizer_type,
+            signal_source=config.signal_source,
+            monitoring_type=config.monitoring_type,
+            rebalance_frequency=config.rebalance_frequency,
+            apply_tax_objective=config.apply_tax_objective,
+            leverage=config.leverage,
+            financing_spread=config.financing_spread,
+            **vars(config.constraints),
+            **vars(config.strategy_rules),
+        )
+
     @property
     def n_assets(self) -> int:
-        return self._data.get("n_assets", 5)
-    
-    @property
-    def optimizer_type(self) -> str:
-        return self._data.get("optimizer_type", "fwp_optimizer")
-    
-    @property
-    def strategy_type(self) -> str:
-        return self._data.get("strategy_type", "fwp_strategy")
-    
-    @property
-    def apply_sharpe_objective(self) -> bool:
-        return self._data.get("apply_sharpe_objective", False)
+        return len(self.investment_universe)
 
     @property
-    def apply_tax_objective(self) -> bool:
-        return self._data.get("apply_tax_objective", False)
+    def cash_index(self) -> Optional[int]:
+        return next((i for i, t in enumerate(self.investment_universe) if t.upper() == "CASH"), None)
 
-    @property
-    def initial_weights(self) -> dict:
-        return self._data.get("initial_weights", {})
-
-    @property
-    def cash_allocation(self) -> float:
-        return self._data.get("cash_allocation")
-
-    @property
-    def cash_index(self) -> int | None:
-        try:
-            cash_index = next(
-                (
-                    index
-                    for index, ticker in enumerate(self.investment_universe)
-                    if ticker.upper() == "CASH"
-                ),
-                None,
-            )
-        except:
-            return None
-        return cash_index
-    
     @property
     def has_cash(self) -> bool:
         return self.cash_index is not None
-        
-    @property
-    def rebalance_frequency(self) -> str:
-        return self._data.get("rebalance_frequency", "weekly")
-    
-    @property
-    def risk_aversion(self) -> int:
-        return self._data.get("risk_aversion", 0)
-
-    @property
-    def turnover_limit(self) -> float:
-        return self._data.get("turnover_limit", 0.0)
-    
-    @property
-    def min_position_size(self) -> float:
-        return self._data.get("min_position_size", None) 
-        
-    @property
-    def max_position_size(self) -> float:
-        return self._data.get("max_position_size", None) 
-
-    @property
-    def max_number_of_positions(self) -> int:
-        return self._data.get("max_number_of_positions", None)
-    
-    @property
-    def asset_class_constraints(self) -> int:
-        return self._data.get("asset_class_constraints", None)
-    
-    @property
-    def sector_constraints(self) -> int:
-        return self._data.get("sector_constraints", None)
-    
-    @property
-    def concentration_strength(self) -> int:
-        return self._data.get("concentration_strength", 1)
-    
-    @property
-    def asset_class_map(self) -> dict:
-        return self._data.get("asset_class_map", None)
-    
-    @property
-    def sector_map(self) -> dict:
-        return self._data.get("sector_map", None)
-
-    
-    @property
-    def signal_universe(self) -> list:
-        return self._data.get("signal_universe") or self.investment_universe
-    
-    @property
-    def investment_universe(self) -> list:
-        return self._data.get("investment_universe", ["AAPL"])
-    
-    @property
-    def optimizer_vol_constraint(self) -> float:
-        return self._data.get("optimizer_vol_constraint", None)
-    
-    @property
-    def vol_target(self) -> float:
-        return self._data.get("vol_target", None)
-    
-    @property
-    def vol_lookback_days(self) -> float:
-        return self._data.get("vol_lookback_days", None)
-    
-    @property
-    def vol_max_leverage(self) -> float:
-        return self._data.get("vol_max_leverage", None)
-    
-    @property
-    def signal_source(self) -> str:
-        return self._data.get("signal_source", "risk_return")
-    
-    @property
-    def transaction_cost(self) -> float:
-        return self._data.get("transaction_cost", 0.0)
-    
-    @property
-    def starting_portfolio_value(self) -> float:
-        return self._data.get("starting_portfolio_value", 10000)
-    
-    @property
-    def cash_infusion(self) -> float:
-        return self._data.get("cash_infusion", 1000)
-    
-    @property
-    def monitoring_type(self) -> str:
-        return self._data.get("monitoring_type", "long_only")
-
-    @property
-    def max_long(self) -> float:
-        return self._data.get("max_long", 1.0)
-
-    @property
-    def max_short(self) -> float:
-        return self._data.get("max_short", 1.0)
-
-    @property
-    def max_beta_exposure(self) -> float | None:
-        return self._data.get("max_beta_exposure", None)
 
     @property
     def net_exposure(self) -> float:
@@ -171,10 +95,19 @@ class RebalanceProblem:
             return 1.0
         return self.max_long + self.max_short
 
-    @property
-    def leverage(self) -> float:
-        return self._data.get("leverage", 1.0)
 
-    @property
-    def financing_spread(self) -> float:
-        return self._data.get("financing_spread", 0.005)    
+def _initial_weights(config: RebalanceProblemConfig,
+                     market_state: MarketState,
+                     store_config: MarketStoreConfig,
+                     state_config: MarketStateConfig) -> Dict[str, float]:
+    """Starting weights: market caps, else the configured weights, else equal weight around any cash."""
+    if store_config.apply_market_caps:
+        market_caps = market_state.market_caps
+        return (market_caps / market_caps.sum()).to_dict()
+
+    tickers, cash = market_state.investment_universe, state_config.cash_allocation
+    weights = config.initial_weights
+    if not weights:
+        n = len(tickers)
+        weights = [(1 - cash) / (n - 1)] * (n - 1) + [cash] if cash > 0 else [1 / n] * n
+    return dict(zip(tickers, weights)) if isinstance(weights, list) else weights

@@ -1,17 +1,15 @@
 import pandas as pd
 import logging
-import os
-from pathlib import Path
 
 from infrastructure.fundamental_data_gateway import FundamentalDataGateway
 from infrastructure.market_data_gateway import MarketDataGateway
+from infrastructure.sp500_membership import SP500Membership
 from models.market_config import MarketStoreConfig
 
 logger = logging.getLogger(__name__)
 
 MAX_FILL_DAYS = 5
 FUNDAMENTAL_LOOKBACK_DAYS = 730
-REPO_ROOT = Path(__file__).resolve().parents[2]
 
 class MarketDataStore:
     """ Environment to interact with market data gateway """
@@ -22,12 +20,13 @@ class MarketDataStore:
         """ Initialize with market data gateway and parameters """
         logger.info("Initializing MarketDataStore for %s to %s", market_store_config.start_date, market_store_config.end_date)
         self.benchmark = market_store_config.benchmark
-        self.transaction_cost = market_store_config.transaction_cost
         self.apply_market_caps = market_store_config.apply_market_caps
         self.fundamental_data_source = market_store_config.fundamental_data_source
         self._market_caps = None
         self._sectors = None
-    
+        members_path = market_store_config.historical_sp500_tickers_path
+        self.sp500_membership = SP500Membership.from_csv(members_path) if members_path is not None else None
+
         self._market_data_gateway = market_data_gateway
         self._fundamental_data_gateway = fundamental_data_gateway
         self._prices = self._load_initial_data(market_store_config)
@@ -44,13 +43,10 @@ class MarketDataStore:
 
     def _universe_tickers(self, market_store_config: MarketStoreConfig) -> list:
         """ The configured tickers, or every historical S&P 500 member plus the configured extras """
-        if market_store_config.historical_sp500_tickers_path is None:
+        if self.sp500_membership is None:
             return list(market_store_config.tickers)
 
-        self._historical_sp500_universe = self._get_historical_sp500_universe(
-            market_store_config.historical_sp500_tickers_path
-        )
-        members = self._get_historical_sp500_tickers(self._historical_sp500_universe)
+        members = self.sp500_membership.all_tickers()
         member_set = set(members)
         extras = [t for t in market_store_config.tickers if t not in member_set]
         return members + extras
@@ -84,43 +80,6 @@ class MarketDataStore:
         return self._fundamental_data_gateway.get_fundamental_market_data(
             self.fundamental_data_source, tickers, start, market_store_config.end_date
         )
-
-    def _get_historical_sp500_universe(self, ticker_path: str) -> pd.DataFrame:
-        """ Load historical S&P 500 universe from CSV file """
-        path = Path(ticker_path)
-        ticker_path = str(path if path.is_absolute() else REPO_ROOT / path)
-        if not os.path.exists(ticker_path):
-            raise FileNotFoundError(f"Ticker file not found: {ticker_path}")
-        return pd.read_csv(ticker_path, index_col=0, parse_dates=True).sort_index()
-
-    def _get_historical_sp500_tickers(self, historical_sp500_universe: pd.DataFrame) -> list[str]:
-        """Return distinct historical tickers in order of first appearance."""
-        if historical_sp500_universe is None:
-            raise ValueError("Historical S&P 500 tickers not loaded.")
-        
-        tickers = {}
-        for date, row in historical_sp500_universe["tickers"].items():
-            if isinstance(row, str):
-                row = row.split(",")
-            if not isinstance(row, (list, tuple)):
-                raise ValueError(f"Invalid ticker list for {date}: {row!r}")
-            for ticker in row:
-                if not isinstance(ticker, str) or not ticker.strip():
-                    raise ValueError(f"Invalid ticker for {date}: {ticker!r}")
-                tickers[ticker.strip()] = None
-        return list(tickers)
-
-    @property
-    def historical_sp500_universe(self) -> pd.DataFrame:
-        if not hasattr(self, "_historical_sp500_universe"):
-            raise ValueError("Historical S&P 500 universe not loaded.")
-        return self._historical_sp500_universe
-
-    @property
-    def historical_sp500_tickers(self) -> list:
-        if not hasattr(self, "_historical_sp500_universe"):
-            raise ValueError("Historical S&P 500 universe not loaded.")
-        return self._get_historical_sp500_tickers(self._historical_sp500_universe)
 
     @property
     def prices(self) -> pd.DataFrame:
