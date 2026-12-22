@@ -30,14 +30,11 @@ class PairsTradingStrategy(BaseStrategy):
         active_signal = rebalance_context.signals.get(signal_key)
 
         if active_signal is None:
-            target_weights = pd.Series(
-                rebalance_context.current_weights,
-                index=rebalance_context.investment_universe,
-            )
-        else:
-            target_weights = self._run_pairs_strategy(
-                rebalance_context.investment_universe, active_signal, tradable_mask(rebalance_context)
-            )
+            return RebalanceSolution.hold(rebalance_context.current_weights, rebalance_context.investment_universe)
+
+        target_weights = self._run_pairs_strategy(
+            rebalance_context.investment_universe, active_signal, tradable_mask(rebalance_context)
+        )
         return RebalanceSolution(
             target_weights=target_weights,
             sell_allocations={},

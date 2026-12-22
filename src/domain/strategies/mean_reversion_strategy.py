@@ -25,15 +25,7 @@ class MeanReversionStrategy(BaseStrategy):
         active_signal = rebalance_context.signals.get(signal_key)
         
         if active_signal is None:
-            return RebalanceSolution(
-                target_weights=pd.Series(
-                    rebalance_context.current_weights,
-                    index=rebalance_context.investment_universe,
-                ),
-                sell_allocations={},
-                realized_tax_cost=0.0,
-                tracking_error=0.0
-            )
+            return RebalanceSolution.hold(rebalance_context.current_weights, rebalance_context.investment_universe)
 
         rebalance_solution = self._generate_reversion_signals(rebalance_context, active_signal)
         return rebalance_solution
@@ -55,9 +47,10 @@ class MeanReversionStrategy(BaseStrategy):
         tilts = (-todays_z_scores * tuning_factor).replace([np.inf, -np.inf], np.nan).fillna(0.0)
         raw_weights = (current_weights + tilts).clip(lower=0).where(tradable, 0.0)
         total = raw_weights.sum()
-        target_weights = raw_weights / total if total > 0 else current_weights
+        if not total > 0:   # nothing tradable
+            return RebalanceSolution.hold(current_weights, universe)
         return RebalanceSolution(
-            target_weights=target_weights,
+            target_weights=raw_weights / total,
             sell_allocations={},
             realized_tax_cost=0.0,
             tracking_error=0.0

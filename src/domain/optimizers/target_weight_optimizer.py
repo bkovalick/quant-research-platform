@@ -118,12 +118,7 @@ class TargetWeightOptimizer(BaseOptimizer):
 
 		self.logger.warning("reason_code=solver_failure_fallback status=%s", prob.status)
 
-		return RebalanceSolution(
-			target_weights=current_weights.reindex(rebalance_problem.investment_universe),
-			sell_allocations={},
-			realized_tax_cost=0.0,
-			tracking_error=0.0,
-		)
+		return RebalanceSolution.hold(current_weights, rebalance_problem.investment_universe)
 
 	def _prepare_optimizer_output(self, 
 							   	  decision_variables: dict, 

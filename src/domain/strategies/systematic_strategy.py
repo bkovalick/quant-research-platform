@@ -1,4 +1,5 @@
 import logging
+from dataclasses import replace
 
 from domain.strategies.base_strategy import BaseStrategy
 from domain.optimizers.target_weight_optimizer import TargetWeightOptimizer
@@ -6,7 +7,6 @@ from models.rebalance_problem import RebalanceProblem
 from models.rebalance_context import RebalanceContext
 from models.rebalance_solution import RebalanceSolution
 
-import pandas as pd
 from domain.strategies.registry import register_strategy
 
 logger = logging.getLogger(__name__)
@@ -34,15 +34,7 @@ class SystematicStrategy(BaseStrategy):
                 signal_key,
                 rebalance_context.cursor,
             )
-            return RebalanceSolution(
-                target_weights=pd.Series(
-                    rebalance_context.current_weights,
-                    index=rebalance_context.investment_universe,
-                ),
-                sell_allocations={},
-                realized_tax_cost=0.0,
-                tracking_error=0.0
-            )
+            return RebalanceSolution.hold(rebalance_context.current_weights, rebalance_context.investment_universe)
 
         rebalance_solution = self.optimizer.optimize(
             rebalance_context, active_signal
@@ -53,4 +45,7 @@ class SystematicStrategy(BaseStrategy):
             rebalance_context.cursor,
         )
 
-        return rebalance_solution
+        if self.rebalance_problem.vol_target is None or rebalance_solution.held:
+            return rebalance_solution
+        return replace(rebalance_solution, target_weights=self._apply_vol_targeting(
+            active_signal, rebalance_solution.target_weights))

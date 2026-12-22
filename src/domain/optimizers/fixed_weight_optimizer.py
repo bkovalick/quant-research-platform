@@ -1,5 +1,3 @@
-import pandas as pd
-
 from domain.optimizers.base_optimizer import BaseOptimizer
 from domain.signals.signals import Signals
 from models.rebalance_context import RebalanceContext
@@ -14,12 +12,4 @@ class FixedWeightOptimizer(BaseOptimizer):
     def optimize(self,
                  rebalance_context: RebalanceContext,
                  active_signal: Signals = None) -> RebalanceSolution:
-        return RebalanceSolution(
-            target_weights=pd.Series(
-                rebalance_context.current_weights,
-                index=rebalance_context.investment_universe,
-            ),
-            sell_allocations={},
-            realized_tax_cost=0.0,
-            tracking_error=0.0
-        )
+        return RebalanceSolution.hold(rebalance_context.current_weights, rebalance_context.investment_universe)
