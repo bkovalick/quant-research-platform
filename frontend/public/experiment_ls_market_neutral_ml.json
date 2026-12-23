@@ -66,7 +66,6 @@
           "max_short": 1.0,
           "concentration_strength": 1,
           "risk_aversion": 1.0,
-          "turnover_limit": 1.0,
           "min_position_size": -0.04,
           "max_position_size": 0.04,
           "sector_constraints": {

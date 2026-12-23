@@ -498,7 +498,9 @@ class TargetWeightOptimizer(BaseOptimizer):
 		concentration_objective = self._get_concentration_objective(risky_weights, rebalance_problem)
 		transaction_cost_penalty = self._get_transaction_cost_penalty(transaction_cost, decision_variables)
 		tax_cost_objective = self._get_tax_cost_objective(decision_variables, rebalance_problem, tax_lot_ledger)
-		turnover_penalty = cp.norm1(risky_weights - current_weights[self._risky_indices]) if getattr(rebalance_problem, 'turnover_limit') is None else 0
+		turnover_aversion = getattr(rebalance_problem, 'turnover_aversion', None)
+		turnover_penalty = turnover_aversion * cp.norm1(risky_weights - current_weights.to_numpy(dtype=float)[self._risky_indices]) \
+			if turnover_aversion else 0
 
 		# Define the objective function to maximize returns minus risk, concentration, and transaction costs
 		objective = cp.Maximize(mean_vector @ risky_weights - risk_aversion * \

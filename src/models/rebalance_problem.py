@@ -41,6 +41,7 @@ class RebalanceProblem:
     max_long: Optional[float] = None
     max_short: Optional[float] = None
     max_beta_exposure: Optional[float] = None
+    turnover_aversion: Optional[float] = None
 
     # Same names as StrategyRulesConfig
     vol_target: Optional[float] = None

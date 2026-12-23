@@ -1361,9 +1361,8 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
                       ["Max Short Exposure", "max_short", "Maximum short weight. Default to 0 for a long only portfolio (long must be 1)."],
                       ["Max Pos", "max_position_size", "Maximum weight any single position can hold (e.g. 0.10 = 10% of portfolio)"],
                       ["Min Pos", "min_position_size", "Minimum weight for any held position; prevents trivially small allocations"],
-                      ["Min Pos", "min_position_size", "Minimum weight for any held position; prevents trivially small allocations"],
-                      ["Max Beta Exposure", "max_beta_exposure", "0.1 - nearly market neutral (l/s exposure), 1.0 - \nxfully exposed to market beta"],
-                      // ["Turnover", "turnover_limit", "Maximum allowable portfolio turnover per rebalance period"],
+                      ["Max Beta Exposure", "max_beta_exposure", "0.1 - nearly market neutral (l/s exposure), 1.0 — fully exposed to market beta"],
+                      ["Turnover Aversion", "turnover_aversion", "Penalty per unit of turnover (buys + sells) in the objective. 0 or blank — off\n0.01–0.1 — typical for ML rank scores\nHigher — trades only on large changes in expected return"],
                       ["Concentration Strength", "concentration_strength", "Strength of the concentration penalty in the objective function"],
                       ["Risk Aversion", "risk_aversion", "0.10 — barely penalizes risk, near pure return maximization\n1.0 — balanced, textbook mean-variance\n2.5 — moderately risk averse, common in institutional settings\n5.0+ — conservative, heavily penalizes variance"]
                     ] as [string, string, string][]).map(([labelText, key, tooltip]) => (

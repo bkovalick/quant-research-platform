@@ -152,13 +152,14 @@ class BacktestingEngine:
             return weights
         restricted = np.where(tradable, weights, 0.0)
         freed = float(weights[~tradable].sum())
-        if abs(freed) < 1e-12:
+        if abs(freed) < 1e-6:
             return restricted
         if cash_index is not None and tradable[cash_index]:
             restricted[cash_index] += freed
             return restricted
         original_net, kept_net = float(weights.sum()), float(restricted.sum())
-        if abs(original_net) > 1e-12 and abs(kept_net) > 1e-12 and np.sign(original_net) == np.sign(kept_net):
+        gross = float(np.abs(weights).sum())
+        if abs(original_net) > 0.5 * gross and np.sign(kept_net) == np.sign(original_net):
             restricted *= original_net / kept_net
         return restricted
 

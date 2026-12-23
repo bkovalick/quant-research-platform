@@ -15,6 +15,7 @@ class ConstraintsConfig:
     max_long: Optional[float] = None
     max_short: Optional[float] = None
     max_beta_exposure: Optional[float] = None
+    turnover_aversion: Optional[float] = None
 
     @classmethod
     def from_dict(cls, d: dict) -> "ConstraintsConfig":
@@ -30,6 +31,7 @@ class ConstraintsConfig:
             max_long=d.get("max_long", None),
             max_short=d.get("max_short", None),
             max_beta_exposure=d.get("max_beta_exposure", None),
+            turnover_aversion=d.get("turnover_aversion", None),
         )
 
 @dataclass(frozen=True)

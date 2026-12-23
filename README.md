@@ -112,7 +112,7 @@ An experiment has a `market_store_config` shared by every strategy, and a list o
       "optimizer_type": "parameterized_optimizer",
       "rebalance_frequency": "monthly",
       "apply_tax_objective": false,
-      "constraints": { "risk_aversion": 1.0, "turnover_limit": 0.33, "max_position_size": 0.05 }
+      "constraints": { "risk_aversion": 1.0, "turnover_aversion": 0.05, "max_position_size": 0.05 }
     }
   }]
 }
@@ -122,7 +122,7 @@ An experiment has a `market_store_config` shared by every strategy, and a list o
 - **Lookback:** `lookback_window_key` and `market_frequency` set both the estimation window and the warm-up. The valid keys for each frequency are in `utils/lookback_windows.py`, and `GET /catalog` serves them to the UI.
 - **Signals:** `signal_source` picks the signal. Machine Learning, Black-Litterman, Pairs Trading and VIX Basis need their `signals_config` block. A run without it fails with an error rather than holding its weights.
 - **Black-Litterman:** its settings only apply when it is the `signal_source`. Add an `ml_signals_config` to use ML predictions as its views; otherwise the views come from recent returns.
-- **Turnover:** `turnover_limit` caps each rebalance, counting buys and sells. With monthly rebalancing, 0.33 allows about 200% a year of one-way turnover.
+- **Turnover:** `turnover_aversion` charges a penalty per unit of turnover (buys plus sells) in the objective, on top of the transaction cost. It's off when blank or 0; about 0.01 to 0.1 suits ML rank scores. A trade only happens when the gain in expected return beats twice the penalty. `turnover_limit` is still accepted as an optional hard cap per rebalance.
 - **Taxes:** `apply_tax_objective` goes directly under `rebalance_problem`, not under `constraints`.
 
 ## Usage
@@ -208,7 +208,7 @@ Runs started from the UI stay in the browser session unless **Save results to da
 - **Survivorship bias:** yfinance lacks many delisted companies, and only about half of the early-2000s S&P 500 has prices. Treat absolute returns before about 2013 as optimistic.
 - **Fundamentals start around 2009 to 2010,** when XBRL filings began. Before that, fundamental features are filled with a neutral value.
 - **Taxes:** the tax-aware optimizer penalizes realizing gains. Losses don't offset gains or carry forward, there is no wash-sale rule, and reported returns are pre-tax.
-- **Turnover cap:** forced sales of assets that become untradable (they left the index or have a gap in their price history) count toward `turnover_limit`. With a tight cap, a rebalance can become infeasible. It then logs `solver_failure_fallback` and keeps the previous weights.
+- **Turnover cap (`turnover_limit`, optional):** forced sales of assets that become untradable (they left the index or have a gap in their price history) count toward the cap. With a tight cap, a rebalance can become infeasible. It then logs `solver_failure_fallback` and keeps the previous weights.
 - **`optimizer_vol_constraint` is accepted but not applied.** Use `strategy_rules.vol_target` for volatility targeting.
 - **Logging:** the server writes to `src/app.log`, but backtest workers only log warnings to the uvicorn terminal.
 

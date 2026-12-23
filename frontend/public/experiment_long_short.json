@@ -64,7 +64,6 @@
           "max_short": 0.3,
           "concentration_strength": 1,
           "risk_aversion": 1.0,
-          "turnover_limit": 1.0,
           "max_position_size": 0.06,
           "min_position_size": -0.04,
           "asset_class_constraints": {
@@ -172,7 +171,6 @@
           "max_short": 1.0,
           "concentration_strength": 1,
           "risk_aversion": 1.0,
-          "turnover_limit": 1.0,
           "max_position_size": 0.04,
           "min_position_size": -0.04,
           "asset_class_constraints": {
