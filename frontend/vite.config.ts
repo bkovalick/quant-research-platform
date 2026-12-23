@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import { copyFileSync, readdirSync, watchFile } from 'fs'
 import { resolve, join } from 'path'
 
-const CONFIG_SRC = resolve(__dirname, '../src/config')
+const CONFIG_SRC = resolve(__dirname, '../strategy_configs/experiments')
 const CONFIG_DEST = resolve(__dirname, 'public')
 
 function syncConfigs() {

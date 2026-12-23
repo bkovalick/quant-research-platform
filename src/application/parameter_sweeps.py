@@ -45,8 +45,8 @@ class ParameterSweeps:
     
     def __init__(self, base_config):
         self.base_config = base_config 
-        self.fwp_config_file = "src/config/experiment_fwp.json"
-        self.equal_config = "src/config/experiment_equal_weight.json"
+        self.fwp_config_file = "strategy_configs/experiments/experiment_fwp.json"
+        self.equal_config = "strategy_configs/experiments/experiment_equal_weight.json"
         self.unique_market_tickers = []
 
     def run(self):
@@ -151,7 +151,7 @@ class ParameterSweeps:
         return variants
 
 if __name__ == '__main__':
-    with open(f"src/config/src/config/experiment_securities_ml_bl_momentum_full_universe.json", 'r') as f:
+    with open(f"strategy_configs/experiments/experiment_securities_ml_bl_momentum_full_universe.json", 'r') as f:
         config = json.load(f)
 
     config = config.copy()    

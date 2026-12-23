@@ -50,7 +50,6 @@ src/
 ├── run_local.py           command-line runs
 ├── analytics/             PerformanceAnalyzer, diagnostics (IC, factor regression), attribution
 ├── application/           FastAPI routes, ExperimentRunner, result files, Excel report, parameter sweeps
-├── config/                example experiment_*.json files
 ├── domain/
 │   ├── market_state.py    prices, returns, tradable assets and the backtest cursor
 │   ├── machine_learning/  FeatureBuilder, CrossSectionalModel (ridge, gradient boosting, random forest)
@@ -65,9 +64,15 @@ src/
 ├── reference/             asset class and sector maps
 ├── services/              strategy, optimizer and signal factories, UI catalog
 ├── simulation/            BacktestingEngine
-├── trading_engine/        live and paper order submission through Alpaca
+├── run_trading.py         trade a deployed strategy in a simulated or Alpaca paper account
+├── trading_engine/        orchestrator (target weights to orders), simulated and Alpaca brokers
 └── utils/                 lookback windows, rebalance steps, logging
 ```
+
+Strategy configs live outside `src/`, in `strategy_configs/`:
+
+- `experiments/`: experiment files for research runs. The UI's Load dropdown lists them (Vite copies them into `frontend/public/`).
+- `deployed/`: one file per strategy being traded, read by `src/run_trading.py`.
 
 ### Data
 
@@ -131,7 +136,7 @@ An experiment has a `market_store_config` shared by every strategy, and a list o
 import json
 from application.experiment_runner import ExperimentRunner
 
-with open("src/config/experiment_full_suite.json") as f:
+with open("strategy_configs/experiments/experiment_full_suite.json") as f:
     config = json.load(f)
 
 experiment = ExperimentRunner(config).run_parallel()

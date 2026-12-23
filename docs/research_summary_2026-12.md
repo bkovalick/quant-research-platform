@@ -33,7 +33,7 @@ What three research suites on point-in-time S&P 500 stocks found, what changed i
 
 ## Suite 1: price-based ML (2010–2026, monthly)
 
-`src/config/experiment_research_suite.json`
+`strategy_configs/experiments/experiment_research_suite.json`
 
 | Strategy | Return | Sharpe | Turnover |
 |---|---|---|---|
@@ -59,7 +59,7 @@ What three research suites on point-in-time S&P 500 stocks found, what changed i
 
 ## Suite 2: fundamentals and horizon (2010–2026, monthly)
 
-`src/config/experiment_research_suite_2.json`. These figures are from 2015 onward, using the 2000-start run. The tax figures predate loss netting.
+`strategy_configs/experiments/experiment_research_suite_2.json`. These figures are from 2015 onward, using the 2000-start run. The tax figures predate loss netting.
 
 | Strategy | Return 2015+ | vs equal weight | IC (t) |
 |---|---|---|---|
@@ -77,7 +77,7 @@ What three research suites on point-in-time S&P 500 stocks found, what changed i
 
 ## Suite 3: baselines, taxes and robustness (2010–2026, quarterly)
 
-`src/config/experiment_research_suite_3.json`, plus `_taxes.json` and `_costs.json` for the reruns after the tax fixes.
+`strategy_configs/experiments/experiment_research_suite_3.json`, plus `_taxes.json` and `_costs.json` for the reruns after the tax fixes.
 
 | Strategy | Pre-tax 2015+ | Tax/yr | After-tax 2011+ | Factor alpha (t) |
 |---|---|---|---|---|

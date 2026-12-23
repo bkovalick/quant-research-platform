@@ -7,6 +7,7 @@ Run from the repository root, e.g.:
 
 The simulated account lives in a JSON file (cash and positions) and carries over between runs.
 Run it on the strategy's rebalance dates (quarterly for the research candidate).
+Configs live in strategy_configs/: deployed/ for strategies being traded, experiments/ for research.
 """
 import argparse
 import json
@@ -23,7 +24,7 @@ from models.market_config import MarketStoreConfig
 from trading_engine.simulated_broker import SimulatedBroker
 from trading_engine.trading_orchestrator import TradingOrchestrator
 
-CONFIG_DIR = Path(__file__).resolve().parent / "config"
+CONFIG_DIR = Path(__file__).resolve().parent.parent / "strategy_configs"
 
 
 def build_broker(name: str, state_path: Path, starting_cash: float):
@@ -35,10 +36,13 @@ def build_broker(name: str, state_path: Path, starting_cash: float):
     return PaperTradingBroker(client)
 
 
-def run_trading(config_path: Path, strategy_name: str, broker_name: str, state_path: Path,
+def run_trading(config_path: Path, strategy_name: str | None, broker_name: str, state_path: Path,
                 starting_cash: float, dry_run: bool, whole_shares: bool = False) -> None:
     config = json.loads(config_path.read_text())
-    strategy_cfg = next((s for s in config["strategies"] if s["name"] == strategy_name), None)
+    strategies = config["strategies"]
+    if strategy_name is None and len(strategies) == 1:
+        strategy_name = strategies[0]["name"]
+    strategy_cfg = next((s for s in strategies if s["name"] == strategy_name), None)
     if strategy_cfg is None:
         raise SystemExit(f"No strategy {strategy_name!r} in {config_path.name}: "
                          f"{[s['name'] for s in config['strategies']]}")
@@ -72,9 +76,9 @@ def run_trading(config_path: Path, strategy_name: str, broker_name: str, state_p
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--config", default="experiment_research_suite_3_taxes.json",
-                        help="experiment file in src/config (or a path)")
-    parser.add_argument("--strategy", default="07_fundamentals_q_tax", help="strategy name in that file")
+    parser.add_argument("--config", default="deployed/07_fundamentals_q_tax.json",
+                        help="config file in strategy_configs (or a path)")
+    parser.add_argument("--strategy", help="strategy name in that file; defaults to its only strategy")
     parser.add_argument("--broker", choices=["sim", "alpaca"], default="sim")
     parser.add_argument("--state", default="data/paper_account.json", help="simulated account file")
     parser.add_argument("--cash", type=float, default=100_000.0, help="simulated account's starting cash")

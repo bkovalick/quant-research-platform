@@ -1,0 +1,77 @@
+{
+  "_description": "Runner-up (suite 3): the theory feature set (fundamentals plus 1-month reversal), quarterly, tax-aware. About 16.0% a year after tax 2011-2026; see docs/research_summary_2026-12.md. Deployed config: end_date is set to today when traded.",
+  "market_store_config": {
+    "start_date": "2010-01-01",
+    "data_source": {
+      "yfinance": null
+    },
+    "fundamental_data_source": {
+      "edgar": null
+    },
+    "benchmark": "SPY",
+    "risk_free_rate": 0.015,
+    "transaction_cost": 0.003,
+    "apply_market_caps": false,
+    "historical_sp500_tickers_path": "data/S&P 500 Historical Components & Changes.csv",
+    "tickers": [
+      "^VIX"
+    ]
+  },
+  "strategies": [
+    {
+      "name": "09_qvr_q_tax",
+      "_note": "08 with the tax objective.",
+      "market_state_config": {
+        "lookback_window_key": "1y",
+        "market_frequency": "d",
+        "cash_allocation": 0.0,
+        "exogenous_tickers": [
+          "^VIX"
+        ],
+        "investment_universe": [],
+        "include_sp500_members": true
+      },
+      "signals_config": {
+        "apply_winsorizing": true,
+        "windsor_percentiles": {
+          "lower": 0.05,
+          "upper": 0.95
+        },
+        "ml_signals_config": {
+          "enabled": true,
+          "features_model": "cross_sectional_model",
+          "features": [
+            "return_on_equity",
+            "gross_profit",
+            "book_to_market",
+            "accruals",
+            "asset_growth",
+            "size",
+            "mom_1m"
+          ],
+          "signals_model": "ridge",
+          "training_window": "3y",
+          "horizon": "3m",
+          "alpha": 10000.0,
+          "rebal_cadence": "3m",
+          "sample_stride": "1w"
+        }
+      },
+      "rebalance_problem": {
+        "strategy_type": "systematic_strategy",
+        "optimizer_type": "parameterized_optimizer",
+        "rebalance_frequency": "quarterly",
+        "apply_tax_objective": true,
+        "monitoring_type": "long_only",
+        "signal_source": "ml_cross_sectional",
+        "constraints": {
+          "risk_aversion": 1.0,
+          "concentration_strength": 1,
+          "turnover_aversion": 0.3,
+          "min_position_size": 0.0,
+          "max_position_size": 0.05
+        }
+      }
+    }
+  ]
+}

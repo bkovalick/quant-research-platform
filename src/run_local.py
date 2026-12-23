@@ -55,96 +55,96 @@ def excel_report_from_pickle(pkl_path: str):
 
 def run_pairs_strategy():
     logger.info("run_pairs_strategy:: Starting local run of pairs trading strategy")
-    with open(f"src/config/experiment_pairs_strategy_condensed.json", 'r') as f:
+    with open(f"strategy_configs/experiments/experiment_pairs_strategy_condensed.json", 'r') as f:
         config = json.load(f)
     local_run(config)
 
 def run_ml_momentum_strategy():
     logger.info("run_momentum_strategy:: Starting local run of machine learning black-litterman/momentum view strategy")
-    with open(f"src/config/experiment_securities_ml_bl_momentum_100.json", 'r') as f:
+    with open(f"strategy_configs/experiments/experiment_securities_ml_bl_momentum_100.json", 'r') as f:
         config = json.load(f)
     local_run(config)
 
 def run_ml_mean_reversion_strategy():
     logger.info("run_ml_mean_reversion_strategy:: Starting local run of machine learning black-litterman/mean reversion view strategy")
-    with open(f"src/config/experiment_securities_ml_bl_mean_reversion.json", 'r') as f:
+    with open(f"strategy_configs/experiments/experiment_securities_ml_bl_mean_reversion.json", 'r') as f:
         config = json.load(f)
     local_run(config)
 
 def run_standard_mean_variance_strategy():
     logger.info("run_standard_mean_variance_strategy:: Starting local run of standard mean-variance strategy")
-    with open(f"src/config/experiment_securities_mean_variance_only.json", 'r') as f:
+    with open(f"strategy_configs/experiments/experiment_securities_mean_variance_only.json", 'r') as f:
         config = json.load(f)
     local_run(config)
 
 def run_full_suite():
     logger.info("run_full_suite:: Starting local run of full suite of strategies")
-    with open(f"src/config/experiment_full_suite.json", 'r') as f:
+    with open(f"strategy_configs/experiments/experiment_full_suite.json", 'r') as f:
         config = json.load(f)
     local_run(config, excel=False, max_workers=3)
 
 def run_equal_weight_strategy():
     logger.info("run_equal_weight_strategy:: Starting local run of equal weight strategy")
-    with open(f"src/config/experiment_equal_weight.json", 'r') as f:
+    with open(f"strategy_configs/experiments/experiment_equal_weight.json", 'r') as f:
         config = json.load(f)
     local_run(config)
 
 def run_fixed_weight_strategy():
     logger.info("run_fixed_weight_strategy:: Starting local run of fixed weight strategy")
-    with open(f"src/config/experiment_fwp.json", 'r') as f:
+    with open(f"strategy_configs/experiments/experiment_fwp.json", 'r') as f:
         config = json.load(f)
     local_run(config)
 
 def run_securities_equal_weight_strategy():
     logger.info("run_securities_equal_weight_strategy:: Starting local run of equal/fixed weight securities baselines")
-    with open(f"src/config/experiment_securities_equal_weight.json", 'r') as f:
+    with open(f"strategy_configs/experiments/experiment_securities_equal_weight.json", 'r') as f:
         config = json.load(f)
     local_run(config)
 
 def run_long_short_strategy():
     logger.info("run_long_short_strategy:: Starting local run of long/short decomposition strategy")
-    with open(f"src/config/experiment_long_short.json", 'r') as f:
+    with open(f"strategy_configs/experiments/experiment_long_short.json", 'r') as f:
         config = json.load(f)
     local_run(config)
 
 def run_ls_market_neutral_ml():
     logger.info("run_ls_market_neutral_ml:: Starting local run of long/short market neutral machine learning strategy")
-    with open(f"src/config/experiment_ls_market_neutral_ml.json", 'r') as f:
+    with open(f"strategy_configs/experiments/experiment_ls_market_neutral_ml.json", 'r') as f:
         config = json.load(f)
     local_run(config)
 
 def run_mean_reversion_strategy():
     logger.info("run_mean_reversion_strategy:: Starting local run of mean reversion strategy")
-    with open(f"src/config/experiment_mean_reversion_moving_average.json", 'r') as f:
+    with open(f"strategy_configs/experiments/experiment_mean_reversion_moving_average.json", 'r') as f:
         config = json.load(f)
     local_run(config)
 
 def run_inverse_volatility_strategy():
     logger.info("run_inverse_volatility_strategy:: Starting local run of inverse volatility strategy")
-    with open(f"src/config/experiment_inverse_vol.json", 'r') as f:
+    with open(f"strategy_configs/experiments/experiment_inverse_vol.json", 'r') as f:
         config = json.load(f)
     local_run(config)
 
 def run_black_litterman_strategy():
     logger.info("run_black_litterman_strategy:: Starting local run of Black-Litterman strategy")
-    with open(f"src/config/experiment_securities_bl_only_momentum.json", 'r') as f:
+    with open(f"strategy_configs/experiments/experiment_securities_bl_only_momentum.json", 'r') as f:
         config = json.load(f)
     local_run(config)
 
 def run_ml_signal_cadence_strategy():
     logger.info("run_ml_signal_cadence_strategy:: Starting local run of ML signal cadence strategy")
-    with open(f"src/config/experiment_ml_signal_cadence.json", 'r') as f:
+    with open(f"strategy_configs/experiments/experiment_ml_signal_cadence.json", 'r') as f:
         config = json.load(f)
     local_run(config, excel=False, max_workers=3)
 
 def run_ml_fundamentals_test():
     logger.info("run_ml_fundamentals_test:: Starting local run of the fundamentals feature test")
-    with open(f"src/config/experiment_ml_fundamentals_test.json", 'r') as f:
+    with open(f"strategy_configs/experiments/experiment_ml_fundamentals_test.json", 'r') as f:
         config = json.load(f)
     local_run(config, excel=False)
 
 def run_parameter_sweep():
-    with open(f"src/config/experiment_securities_ml_bl_momentum.json", 'r') as f:
+    with open(f"strategy_configs/experiments/experiment_securities_ml_bl_momentum.json", 'r') as f:
         config = json.load(f)
 
     sweep = ParameterSweeps(config)
