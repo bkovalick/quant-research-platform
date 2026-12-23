@@ -54,6 +54,8 @@ class TaxLotLedger:
         self._next_lot_id = 0
         self._realized_gain = 0.0
         self._realized_tax = 0.0
+        self._tax_credit = 0.0           # unused realized losses, in tax dollars, carried forward
+        self._pending_signed_tax = 0.0   # signed tax of this rebalance's sales, settled once at its end
         self._tax_lots = pd.DataFrame(columns=LOT_COLUMNS).rename_axis("LotId")
 
     def initialize(self, market_state: MarketState, portfolio: Portfolio, cursor: int) -> None:
@@ -84,11 +86,22 @@ class TaxLotLedger:
         prices = self._prices_at(market_state, cursor)
         self._advance_nav(portfolio, cursor)
         self._refresh(date, prices)
-        tax_before = self._realized_tax
+        self._pending_signed_tax = 0.0
         self._sell_lot_fractions(rebalance_solution.sell_allocations)
         self._reconcile(portfolio.weights_at(cursor), date, prices)
         self._last_rebalance_date = date
-        return (self._realized_tax - tax_before) / self._nav
+        return self._settle_tax() / self._nav
+
+    def _settle_tax(self) -> float:
+        """Net this rebalance's gains and losses against the carried-forward credit; returns the tax due.
+        Simplification: real taxes net per calendar year, so a loss later in the same year would
+        offset an earlier gain; here it carries forward instead."""
+        net = self._pending_signed_tax - self._tax_credit
+        self._pending_signed_tax = 0.0
+        tax = max(net, 0.0)
+        self._realized_tax += tax
+        self._tax_credit = max(-net, 0.0)
+        return tax
 
     @property
     def nav(self) -> float:
@@ -97,17 +110,24 @@ class TaxLotLedger:
 
     @property
     def realized_gain(self) -> float:
+        """Realized gain to date, in dollars on the ledger's NAV basis."""
         return self._realized_gain
 
     @property
     def realized_tax(self) -> float:
+        """Tax paid to date, in dollars on the ledger's NAV basis: realized gains net of realized losses."""
         return self._realized_tax
 
+    @property
+    def tax_credit(self) -> float:
+        """Unused losses carried forward, as the tax they will offset, in dollars on the ledger's NAV basis."""
+        return self._tax_credit
+    
     @property
     def tax_lots(self) -> pd.DataFrame:
         """Returns the tax lot ledger as a DataFrame."""
         return self._tax_lots.copy()
-
+    
     @staticmethod
     def _prices_at(market_state: MarketState, cursor: int) -> pd.Series:
         """Last known price per ticker, so a lot whose price went missing (e.g. delisted) is
@@ -159,7 +179,7 @@ class TaxLotLedger:
         lots = self._tax_lots
         sold = lots.loc[fractions.index]
         self._realized_gain += float((sold["TotalGain"] * fractions).sum())
-        self._realized_tax += float((sold["TaxCost"] * fractions).sum())
+        self._pending_signed_tax += float((sold["TotalGain"] * sold["TaxRate"] * fractions).sum())
         lots.loc[fractions.index, "Shares"] = sold["Shares"] * (1.0 - fractions)
         for column in ("CurrentValue", "TotalCostBasis", "TotalGain", "TaxCost"):
             lots.loc[fractions.index, column] = sold[column] * (1.0 - fractions)
@@ -186,12 +206,12 @@ class TaxLotLedger:
         self._drop_dust()
 
     def _sell_value(self, ticker: str, value: float) -> None:
-        """Sell `value` dollars of `ticker`, lowest tax cost per dollar first."""
+        """Sell `value` dollars of `ticker`, lowest signed tax per dollar first (biggest losses first)."""
         lots = self._tax_lots[self._tax_lots["Ticker"] == ticker]
         lots = lots[lots["CurrentValue"] > 0]
         if lots.empty:
             return
-        order = (lots["TaxCost"] / lots["CurrentValue"]).sort_values(kind="stable").index
+        order = (lots["TotalGain"] * lots["TaxRate"] / lots["CurrentValue"]).sort_values(kind="stable").index
         remaining, fractions = value, {}
         for lot_id in order:
             lot_value = lots.at[lot_id, "CurrentValue"]

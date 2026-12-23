@@ -172,13 +172,7 @@ class TargetWeightOptimizer(BaseOptimizer):
 			for lot_id, sell_fraction in zip(tax_lots.index, sell_fractions)
 		}
 
-		realized_tax_cost = float(
-			np.dot(
-				tax_lots["TaxCost"].to_numpy(),
-				np.asarray(sell_fractions),
-			)
-		)
-		
+		realized_tax_cost = tax_lot_ledger.realized_tax if tax_lot_ledger is not None else 0.0
 		return RebalanceSolution(
 			target_weights=pd.Series(target_weights, index=tickers),
 			sell_allocations=sell_allocations,
@@ -537,8 +531,10 @@ class TargetWeightOptimizer(BaseOptimizer):
 		sell_fractions = decision_variables.get('portfolio_sell_fractions')
 		if tax_lots.empty or sell_fractions is None:
 			return 0
-		tax_costs = tax_lots["TaxCost"].to_numpy(dtype=float)
-		return cp.sum(cp.multiply(tax_costs / tax_lot_ledger.nav, sell_fractions))
+
+		signed = (tax_lots["TaxRate"] * tax_lots["TotalGain"]).to_numpy(dtype=float) / tax_lot_ledger.nav
+		tax_credit = tax_lot_ledger.tax_credit / tax_lot_ledger.nav
+		return cp.pos(signed @ sell_fractions - tax_credit)
 
 	def _tradable_indices(self, indices: list) -> list:
 		"""Group members that can trade today."""
