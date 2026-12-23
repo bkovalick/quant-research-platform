@@ -11,7 +11,6 @@ Configs live in strategy_configs/: deployed/ for strategies being traded, experi
 """
 import argparse
 import json
-import logging
 import os
 import sys
 from datetime import date
@@ -23,6 +22,7 @@ from application.experiment_runner import build_strategy_components
 from models.market_config import MarketStoreConfig
 from trading_engine.simulated_broker import SimulatedBroker
 from trading_engine.trading_orchestrator import TradingOrchestrator
+from utils.logging_config import setup_logging
 
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "strategy_configs"
 
@@ -86,6 +86,6 @@ if __name__ == "__main__":
     parser.add_argument("--dry-run", action="store_true", help="compute and print orders without sending them")
     args = parser.parse_args()
 
-    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
+    setup_logging()
     config_path = Path(args.config) if Path(args.config).exists() else CONFIG_DIR / args.config
     run_trading(config_path, args.strategy, args.broker, Path(args.state), args.cash, args.dry_run, args.whole_shares)

@@ -215,7 +215,7 @@ Runs started from the UI stay in the browser session unless **Save results to da
 - **Taxes:** the tax-aware optimizer penalizes realizing gains. Losses don't offset gains or carry forward, there is no wash-sale rule, and reported returns are pre-tax.
 - **Turnover cap (`turnover_limit`, optional):** forced sales of assets that become untradable (they left the index or have a gap in their price history) count toward the cap. With a tight cap, a rebalance can become infeasible. It then logs `solver_failure_fallback` and keeps the previous weights.
 - **`optimizer_vol_constraint` is accepted but not applied.** Use `strategy_rules.vol_target` for volatility targeting.
-- **Logging:** the server writes to `src/app.log`, but backtest workers only log warnings to the uvicorn terminal.
+- **Logging:** logs go to `logs/<YYYY-MM-DD>.log` at the repo root, one file per date; every run that day (server, `run_local.py`, `run_trading.py`) appends to it. Backtest workers only log warnings to the uvicorn terminal.
 
 ## Conventions
 
