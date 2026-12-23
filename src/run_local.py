@@ -2,6 +2,8 @@ from application.experiment_runner import ExperimentRunner
 from application.result_export import save_experiment_files, load_experiment_pickle
 from application.excel_report import ExcelGenerator
 from application.parameter_sweeps import ParameterSweeps
+from domain.portfolio import tax_lot_ledger
+from models.rebalance_problem import RebalanceProblem
 from utils.logging_config import setup_logging
 
 import logging

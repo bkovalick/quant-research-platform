@@ -1,19 +1,27 @@
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
+from typing import TYPE_CHECKING
 
-from alpaca.trading.models import Order as AlpacaOrder
-
-from trading_engine.trading_client import AlpacaTradingClient
 from trading_engine.trading_models import Order, TradingPortfolio
+
+if TYPE_CHECKING:  # alpaca is only needed for the Alpaca brokers, not the simulated one
+    from alpaca.trading.models import Order as AlpacaOrder
+    from trading_engine.trading_client import AlpacaTradingClient
 
 
 class TradingBroker(ABC):
     @abstractmethod
-    def execute_orders(self, orders: list[Order]) -> list[AlpacaOrder]:
+    def execute_orders(self, orders: list[Order]) -> list:
         """Submit the orders and return the broker's acknowledgements."""
 
     @abstractmethod
     def get_portfolio(self) -> TradingPortfolio:
         """Retrieve the current portfolio."""
+
+    def update_prices(self, prices: Mapping[str, float]) -> None:
+        """Latest prices from the market data. Real brokers have their own quotes and ignore them."""
 
 
 class AlpacaBroker(TradingBroker):

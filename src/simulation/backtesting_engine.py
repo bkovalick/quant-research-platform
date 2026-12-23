@@ -88,6 +88,20 @@ class BacktestingEngine:
         _announce("Backtest completed in %.2f seconds", time.time() - start_time)
         return self._build_backtest_run()
 
+    def rebalance_now(self, rebalance_problem: RebalanceProblem) -> np.ndarray:
+        """Target weights at the current cursor, rebalancing there if the schedule didn't.
+
+        Call after run_backtest: the last cursor is the latest market date, so this is the
+        portfolio to hold today, what live trading turns into orders.
+        """
+        cursor = self.market_state.cursor
+        if cursor < self.market_state.lookback_window:
+            raise ValueError("Not enough history to rebalance: the latest date is inside the lookback window")
+        weights = self.portfolio.weights[cursor].copy()
+        if cursor % self._get_steps(rebalance_problem.rebalance_frequency) == 0:
+            return weights  # the backtest's schedule already rebalanced on this date
+        return self._rebalance(cursor, self.market_state.current_date(), weights, rebalance_problem)
+
     def _initialize_portfolio(self, rebalance_problem: RebalanceProblem) -> np.ndarray:
         """Seed the portfolio (and tax lots, if enabled) with the initial weights."""
         initial_weights = np.array([
@@ -175,7 +189,6 @@ class BacktestingEngine:
             portfolio=self.portfolio,
             initial_weights=rebalance_problem.initial_weights,
             investment_universe=self.market_state.investment_universe,
-            # The ledger always tracks realized taxes; the optimizer only sees it when it should minimize them.
             tax_lot_ledger=self.tax_lot_ledger if rebalance_problem.apply_tax_objective else None,
             rebalance_problem=rebalance_problem,
         )
@@ -191,9 +204,6 @@ class BacktestingEngine:
             restricted[cash_index] += weights[~tradable].sum()
             return restricted
 
-        # Keep net exposure only for net-long or net-short books (long-only, 130/30). Rescaling a
-        # market-neutral book, or dividing by a kept net that is only floating-point residue,
-        # would multiply the whole book.
         net, kept_net = weights.sum(), restricted.sum()
         one_directional = abs(net) > 0.5 * np.abs(weights).sum()
         if one_directional and kept_net * np.sign(net) > 1e-12:
