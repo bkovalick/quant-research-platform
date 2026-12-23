@@ -148,10 +148,8 @@ def build_signals_factory(strategy_cfg: dict, market_state: MarketState) -> Sign
     return signals_factory
 
 def build_tax_lot_ledger(rebalance_problem) -> Optional[TaxLotLedger]:
-    """Build a TaxLotLedger if the rebalance problem applies a tax objective."""
-    if rebalance_problem.apply_tax_objective:
-        return TaxLotLedger()
-    return None
+    """Every run gets a ledger, so realized taxes are reported whether or not the optimizer minimizes them."""
+    return TaxLotLedger()
 
 def run_strategy_worker(strategy_cfg: dict,
                         market_store_config: MarketStoreConfig,

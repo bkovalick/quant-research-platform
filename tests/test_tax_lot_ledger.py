@@ -107,3 +107,19 @@ def test_realized_tax_is_booked_and_lowest_tax_lots_are_sold_first():
     assert ledger.realized_tax == pytest.approx(0.0, abs=1e-6)
     assert sorted(lots["AcquisitionPrice"].round(6)) == [100.0, 150.0]
     assert len(lots) == 2
+
+def test_apply_rebalance_returns_the_tax_it_realized_as_a_fraction_of_nav():
+    dates = pd.DatetimeIndex(["2020-01-31", "2021-03-01"])
+    prices = pd.DataFrame({"AAA": [100.0, 200.0]}, index=dates)
+    market_state = SimpleNamespace(investment_prices=prices)
+    portfolio = Portfolio()
+    portfolio.initialize(dates, np.array(["AAA"]), np.array([1.0]))
+    ledger = TaxLotLedger()
+    ledger.initialize(market_state, portfolio, cursor=0)            # bought at 100
+    weights = portfolio.drift(np.array([1.0]), np.array([1.0]), 1)   # doubles; held over a year
+    portfolio.apply(np.array([0.5]), weights, 1)                     # sell half
+    tax = ledger.apply_rebalance(market_state, portfolio, RebalanceSolution(
+        pd.Series([0.5], index=["AAA"]), {}, 0.0, None), 1)
+    # Half of NAV sold, half of it gain, at the 20% long-term rate: 0.5 * 0.5 * 0.2 = 5% of NAV.
+    assert tax == pytest.approx(0.05)
+    assert tax == pytest.approx(ledger.realized_tax / ledger.nav)

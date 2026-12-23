@@ -132,7 +132,8 @@ class BacktestingEngine:
         self.portfolio.apply(target_weights, prev_weights, cursor)
 
         if self.tax_lot_ledger is not None:
-            self.tax_lot_ledger.apply_rebalance(self.market_state, self.portfolio, solution, cursor)
+            self.portfolio.taxes[cursor] = self.tax_lot_ledger.apply_rebalance(
+                self.market_state, self.portfolio, solution, cursor)
         return target_weights
 
     def _tradable_mask(self, cursor: int, rebalance_problem: RebalanceProblem) -> pd.Series:
@@ -174,7 +175,8 @@ class BacktestingEngine:
             portfolio=self.portfolio,
             initial_weights=rebalance_problem.initial_weights,
             investment_universe=self.market_state.investment_universe,
-            tax_lot_ledger=self.tax_lot_ledger,
+            # The ledger always tracks realized taxes; the optimizer only sees it when it should minimize them.
+            tax_lot_ledger=self.tax_lot_ledger if rebalance_problem.apply_tax_objective else None,
             rebalance_problem=rebalance_problem,
         )
 

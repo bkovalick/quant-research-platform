@@ -25,6 +25,7 @@ class Portfolio:
         self.trades = None
         self.financing = None
         self.trading_costs = None
+        self.taxes = None
         self.financing_rate = financing_rate
         self.periods_per_year = periods_per_year
         self.transaction_cost = transaction_cost
@@ -43,6 +44,7 @@ class Portfolio:
         self.turnover = np.zeros(len(dates), dtype=float)
         self.financing = np.zeros(len(dates), dtype=float)
         self.trading_costs = np.zeros(len(dates), dtype=float)
+        self.taxes = np.zeros(len(dates), dtype=float)   # realized tax per rebalance, fraction of NAV; not deducted from returns
         self.trades = {0: np.asarray(initial_weights, dtype=float)} # row 0 is the init allocation, not charged.
 
     def weights_at(self, cursor: int) -> pd.Series:
@@ -113,6 +115,13 @@ class Portfolio:
         if self.trading_costs is None:
             return None
         return pd.Series(self.trading_costs, index=self.dates, dtype=float)
+
+    @property
+    def taxes_series(self) -> Optional[pd.Series]:
+        """Tax realized each period as a fraction of NAV (reported, not deducted from returns), or None if not initialized."""
+        if self.taxes is None:
+            return None
+        return pd.Series(self.taxes, index=self.dates, dtype=float)
 
     @property
     def weights_frame(self) -> Optional[pd.DataFrame]:

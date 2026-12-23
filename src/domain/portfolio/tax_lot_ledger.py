@@ -73,8 +73,9 @@ class TaxLotLedger:
                         market_state: MarketState,
                         portfolio: Portfolio,
                         rebalance_solution: RebalanceSolution,
-                        cursor: int) -> None:
-        """Apply the rebalance's lot sales, then reconcile every ticker to its new target weight."""
+                        cursor: int) -> float:
+        """Apply the rebalance's lot sales, then reconcile every ticker to its new target weight.
+        Returns the tax realized by this rebalance as a fraction of NAV."""
         date = portfolio.dates[cursor]
         if self._last_rebalance_date is not None and date <= self._last_rebalance_date:
             raise ValueError(f"Rebalance date {date} must be after the last applied rebalance date "
@@ -83,9 +84,11 @@ class TaxLotLedger:
         prices = self._prices_at(market_state, cursor)
         self._advance_nav(portfolio, cursor)
         self._refresh(date, prices)
+        tax_before = self._realized_tax
         self._sell_lot_fractions(rebalance_solution.sell_allocations)
         self._reconcile(portfolio.weights_at(cursor), date, prices)
         self._last_rebalance_date = date
+        return (self._realized_tax - tax_before) / self._nav
 
     @property
     def nav(self) -> float:

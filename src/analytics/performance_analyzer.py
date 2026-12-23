@@ -60,6 +60,7 @@ class PerformanceAnalyzer:
             warmup_periods=market_state_config.lookback_window,
             trading_costs=portfolio.trading_costs_series,
         )
+        summary.update(self._tax_summary(portfolio, market_state_config))
         full_run = self._prepare_inputs(
             returns=portfolio.returns_series,
             turnover=portfolio.turnover_series,
@@ -78,6 +79,22 @@ class PerformanceAnalyzer:
             summary=summary,
             series=performance_series
         )
+
+    @staticmethod
+    def _tax_summary(portfolio: Portfolio, market_state_config: MarketStateConfig) -> dict:
+        """Realized tax per year (fraction of NAV) and the return after paying it, over the same
+        post-warm-up period as the rest of the summary. Empty when the run kept no tax ledger."""
+        taxes = portfolio.taxes_series
+        if taxes is None or not taxes.any():
+            return {}
+        warmup = market_state_config.lookback_window
+        returns, taxes = portfolio.returns_series.iloc[warmup:], taxes.iloc[warmup:]
+        years = len(returns) / market_state_config.annual_trading_days
+        after_tax_wealth = float(((1 + returns) * (1 - taxes)).prod())
+        return {
+            "realized_tax": float(taxes.sum()) / years,
+            "after_tax_return": after_tax_wealth ** (1 / years) - 1,
+        }
 
     def _prepare_inputs(self,
                         returns: pd.Series,
