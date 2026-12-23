@@ -38,3 +38,9 @@ def test_freed_weight_goes_to_cash():
     weights = np.array([0.1, 0.6, 0.3])          # last is CASH
     out = restrict(weights, np.array([False, True, True]), 2)
     np.testing.assert_allclose(out, [0.0, 0.6, 0.4])
+
+
+def test_kept_net_of_floating_point_residue_is_not_divided_by():
+    weights = np.array([1.0, 0.1, 0.2, -0.3])     # the kept names net to ~5.6e-17, not 0
+    out = restrict(weights, np.array([False, True, True, True]), None)
+    np.testing.assert_allclose(out, [0.0, 0.1, 0.2, -0.3])
