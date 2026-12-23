@@ -66,7 +66,9 @@ class TargetWeightOptimizer(BaseOptimizer):
 					current_weights: pd.Series, 
 					rebalance_problem: RebalanceProblem) -> RebalanceSolution | None:
 		"""Run solvers and return fallback solution on failure, else None."""
-		for solver in [cp.OSQP]:
+		# Clarabel only when OSQP fails: OSQP is faster, but it can't solve some tax-objective problems
+		# (the cp.pos net-gain term) that Clarabel handles in about a second.
+		for solver in [cp.OSQP, cp.CLARABEL]:
 			try:
 				with warnings.catch_warnings():
 					warnings.filterwarnings(

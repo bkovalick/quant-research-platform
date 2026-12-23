@@ -149,6 +149,7 @@ def run_parameter_sweep():
     sweep.run()
 
 if __name__ == '__main__':
+    pass
     # run_full_suite()
     # run_ml_signal_cadence_strategy()
     # run_pairs_strategy()
@@ -160,7 +161,7 @@ if __name__ == '__main__':
     # run_equal_weight_strategy()
     # run_fixed_weight_strategy()
     # run_long_short_strategy()
-    run_ls_market_neutral_ml()
+    # run_ls_market_neutral_ml()
     # run_mean_reversion_strategy()
     # run_inverse_volatility_strategy()
     # run_black_litterman_strategy()
