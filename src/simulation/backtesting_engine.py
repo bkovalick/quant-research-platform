@@ -88,6 +88,20 @@ class BacktestingEngine:
         _announce("Backtest completed in %.2f seconds", time.time() - start_time)
         return self._build_backtest_run()
 
+    def rebalance_now(self, rebalance_problem: RebalanceProblem) -> np.ndarray:
+        """Target weights at the current cursor, rebalancing there if the schedule didn't.
+
+        Call after run_backtest: the last cursor is the latest market date, so this is the
+        portfolio to hold today, what live trading turns into orders.
+        """
+        cursor = self.market_state.cursor
+        if cursor < self.market_state.lookback_window:
+            raise ValueError("Not enough history to rebalance: the latest date is inside the lookback window")
+        weights = self.portfolio.weights[cursor].copy()
+        if cursor % self._get_steps(rebalance_problem.rebalance_frequency) == 0:
+            return weights  # the backtest's schedule already rebalanced on this date
+        return self._rebalance(cursor, self.market_state.current_date(), weights, rebalance_problem)
+
     def _initialize_portfolio(self, rebalance_problem: RebalanceProblem) -> np.ndarray:
         """Seed the portfolio (and tax lots, if enabled) with the initial weights."""
         initial_weights = np.array([
@@ -132,7 +146,8 @@ class BacktestingEngine:
         self.portfolio.apply(target_weights, prev_weights, cursor)
 
         if self.tax_lot_ledger is not None:
-            self.tax_lot_ledger.apply_rebalance(self.market_state, self.portfolio, solution, cursor)
+            self.portfolio.taxes[cursor] = self.tax_lot_ledger.apply_rebalance(
+                self.market_state, self.portfolio, solution, cursor)
         return target_weights
 
     def _tradable_mask(self, cursor: int, rebalance_problem: RebalanceProblem) -> pd.Series:
@@ -143,35 +158,8 @@ class BacktestingEngine:
             return pd.Series(True, index=universe)
         return tradable(cursor).reindex(universe).fillna(False).astype(bool)
 
-    @staticmethod
-    def _restrict_to_tradable(weights: np.ndarray, tradable: np.ndarray, cash_index: Optional[int]) -> np.ndarray:
-        """Restrict weights to tradable assets, reallocating freed weight to cash or rescaling."""
-        weights = np.nan_to_num(np.asarray(weights, dtype=float), nan=0.0)
-        tradable = np.asarray(tradable, dtype=bool)
-        if tradable.all():
-            return weights
-        restricted = np.where(tradable, weights, 0.0)
-        freed = float(weights[~tradable].sum())
-        if abs(freed) < 1e-6:
-            return restricted
-        if cash_index is not None and tradable[cash_index]:
-            restricted[cash_index] += freed
-            return restricted
-        original_net, kept_net = float(weights.sum()), float(restricted.sum())
-        gross = float(np.abs(weights).sum())
-        if abs(original_net) > 0.5 * gross and np.sign(kept_net) == np.sign(original_net):
-            restricted *= original_net / kept_net
-        return restricted
-
-    @staticmethod
-    def _apply_leverage(solution: RebalanceSolution, rebalance_problem: RebalanceProblem) -> RebalanceSolution:
-        """Apply leverage to the target weights if necessary."""
-        leverage = getattr(rebalance_problem, "leverage", 1.0)
-        if leverage == 1.0 or solution.held:
-            return solution
-        return replace(solution, target_weights=solution.target_weights * leverage)
-
     def _get_steps(self, freq_param: str) -> int:
+        """Get the number of steps corresponding to the given frequency parameter."""
         key = (self.market_state.market_frequency, freq_param)
         return FREQ_TO_STEPS.get(key, 1)
 
@@ -201,6 +189,31 @@ class BacktestingEngine:
             portfolio=self.portfolio,
             initial_weights=rebalance_problem.initial_weights,
             investment_universe=self.market_state.investment_universe,
-            tax_lot_ledger=self.tax_lot_ledger,
+            tax_lot_ledger=self.tax_lot_ledger if rebalance_problem.apply_tax_objective else None,
             rebalance_problem=rebalance_problem,
         )
+
+    @staticmethod
+    def _restrict_to_tradable(weights: np.ndarray, tradable: np.ndarray, cash_index: Optional[int]) -> np.ndarray:
+        """Zero untradable weights, moving their net to cash or else rescaling a mostly one-directional book."""
+        weights = np.nan_to_num(np.asarray(weights, dtype=float), nan=0.0)
+        tradable = np.asarray(tradable, dtype=bool)
+        restricted = np.where(tradable, weights, 0.0)
+
+        if cash_index is not None and tradable[cash_index]:
+            restricted[cash_index] += weights[~tradable].sum()
+            return restricted
+
+        net, kept_net = weights.sum(), restricted.sum()
+        one_directional = abs(net) > 0.5 * np.abs(weights).sum()
+        if one_directional and kept_net * np.sign(net) > 1e-12:
+            restricted *= net / kept_net
+        return restricted
+
+    @staticmethod
+    def _apply_leverage(solution: RebalanceSolution, rebalance_problem: RebalanceProblem) -> RebalanceSolution:
+        """Apply leverage to the target weights if necessary."""
+        leverage = getattr(rebalance_problem, "leverage", 1.0)
+        if leverage == 1.0 or solution.held:
+            return solution
+        return replace(solution, target_weights=solution.target_weights * leverage)

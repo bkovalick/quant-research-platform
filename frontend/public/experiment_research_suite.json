@@ -1,0 +1,616 @@
+{
+  "_description": "Research suite. Each strategy answers one question; read them in order. Start 2010 (better survivorship coverage, 1y lookback and 2y ML training put the first ML trade around 2013). All monthly, long-only unless noted, same universe and constraints so differences come from the signal. Judge from 2013, net of the 0.3% transaction cost.",
+  "database_name": "research.duckdb",
+  "market_store_config": {
+    "start_date": "2010-01-01",
+    "end_date": "2026-12-18",
+    "data_source": {
+      "yfinance": null
+    },
+    "benchmark": "SPY",
+    "risk_free_rate": 0.03,
+    "transaction_cost": 0.003,
+    "apply_market_caps": false,
+    "historical_sp500_tickers_path": "data/S&P 500 Historical Components & Changes.csv",
+    "tickers": [
+      "^VIX"
+    ]
+  },
+  "strategies": [
+    {
+      "name": "01_equal_weight",
+      "_note": "Baseline. 1/N over point-in-time S&P 500 members. Survivorship-biased data flatters everything; any strategy that can't beat this isn't adding value.",
+      "market_state_config": {
+        "lookback_window_key": "1y",
+        "market_frequency": "d",
+        "cash_allocation": 0.0,
+        "exogenous_tickers": [
+          "^VIX"
+        ],
+        "investment_universe": [],
+        "include_sp500_members": true
+      },
+      "signals_config": {
+        "apply_winsorizing": true,
+        "windsor_percentiles": {
+          "lower": 0.05,
+          "upper": 0.95
+        }
+      },
+      "rebalance_problem": {
+        "strategy_type": "ewp_strategy",
+        "optimizer_type": "parameterized_optimizer",
+        "rebalance_frequency": "monthly",
+        "apply_tax_objective": false,
+        "monitoring_type": "none"
+      }
+    },
+    {
+      "name": "02_inverse_vol",
+      "_note": "Low-risk baseline: weights proportional to 1/vol (EWMA, 20 days). Compare Sharpe and drawdown, not return.",
+      "market_state_config": {
+        "lookback_window_key": "1y",
+        "market_frequency": "d",
+        "cash_allocation": 0.0,
+        "exogenous_tickers": [
+          "^VIX"
+        ],
+        "investment_universe": [],
+        "include_sp500_members": true
+      },
+      "signals_config": {
+        "apply_winsorizing": true,
+        "windsor_percentiles": {
+          "lower": 0.05,
+          "upper": 0.95
+        },
+        "inverse_vol": {
+          "forecast_type": "ewma",
+          "window": 20
+        }
+      },
+      "rebalance_problem": {
+        "strategy_type": "inverse_vol_strategy",
+        "optimizer_type": "None",
+        "rebalance_frequency": "monthly",
+        "apply_tax_objective": false,
+        "monitoring_type": "none",
+        "signal_source": "volatility_forecast"
+      }
+    },
+    {
+      "name": "03_mv_historical_mean",
+      "_note": "Textbook mean-variance on trailing 1y mean returns. Expect it to lose to equal weight: historical means are noise, which is the point of having it here.",
+      "market_state_config": {
+        "lookback_window_key": "1y",
+        "market_frequency": "d",
+        "cash_allocation": 0.0,
+        "exogenous_tickers": [
+          "^VIX"
+        ],
+        "investment_universe": [],
+        "include_sp500_members": true
+      },
+      "signals_config": {
+        "apply_winsorizing": true,
+        "windsor_percentiles": {
+          "lower": 0.05,
+          "upper": 0.95
+        }
+      },
+      "rebalance_problem": {
+        "strategy_type": "systematic_strategy",
+        "optimizer_type": "parameterized_optimizer",
+        "rebalance_frequency": "monthly",
+        "apply_tax_objective": false,
+        "monitoring_type": "long_only",
+        "signal_source": "risk_return",
+        "constraints": {
+          "risk_aversion": 1.0,
+          "concentration_strength": 1,
+          "turnover_aversion": 0.05,
+          "min_position_size": 0.0,
+          "max_position_size": 0.05
+        }
+      }
+    },
+    {
+      "name": "04_momentum_12_1",
+      "_note": "Classic 12-1 momentum: trailing 1y return skipping the last month (21 trading days). Check 2020 and 2022 for momentum crashes.",
+      "market_state_config": {
+        "lookback_window_key": "1y",
+        "market_frequency": "d",
+        "cash_allocation": 0.0,
+        "exogenous_tickers": [
+          "^VIX"
+        ],
+        "investment_universe": [],
+        "include_sp500_members": true
+      },
+      "signals_config": {
+        "apply_winsorizing": true,
+        "windsor_percentiles": {
+          "lower": 0.05,
+          "upper": 0.95
+        },
+        "momentum_skip_periods": 21
+      },
+      "rebalance_problem": {
+        "strategy_type": "systematic_strategy",
+        "optimizer_type": "parameterized_optimizer",
+        "rebalance_frequency": "monthly",
+        "apply_tax_objective": false,
+        "monitoring_type": "long_only",
+        "signal_source": "momentum",
+        "constraints": {
+          "risk_aversion": 1.0,
+          "concentration_strength": 1,
+          "turnover_aversion": 0.05,
+          "min_position_size": 0.0,
+          "max_position_size": 0.05
+        }
+      }
+    },
+    {
+      "name": "05_ml_price_ridge",
+      "_note": "Main ML candidate: ridge on 10 price features, alpha 1, turnover_aversion 0.05. The other ML runs each change one thing from this.",
+      "market_state_config": {
+        "lookback_window_key": "1y",
+        "market_frequency": "d",
+        "cash_allocation": 0.0,
+        "exogenous_tickers": [
+          "^VIX"
+        ],
+        "investment_universe": [],
+        "include_sp500_members": true
+      },
+      "signals_config": {
+        "apply_winsorizing": true,
+        "windsor_percentiles": {
+          "lower": 0.05,
+          "upper": 0.95
+        },
+        "ml_signals_config": {
+          "enabled": true,
+          "features_model": "cross_sectional_model",
+          "features": [
+            "mom_1m",
+            "mom_12m",
+            "vol_1m",
+            "vol_3m",
+            "reversal",
+            "max_return",
+            "high_52w",
+            "beta_1m",
+            "beta_1y",
+            "idiosyncratic_vol"
+          ],
+          "signals_model": "ridge",
+          "training_window": "2y",
+          "horizon": "1m",
+          "alpha": 1.0,
+          "rebal_cadence": "1m",
+          "sample_stride": "1w"
+        }
+      },
+      "rebalance_problem": {
+        "strategy_type": "systematic_strategy",
+        "optimizer_type": "parameterized_optimizer",
+        "rebalance_frequency": "monthly",
+        "apply_tax_objective": false,
+        "monitoring_type": "long_only",
+        "signal_source": "ml_cross_sectional",
+        "constraints": {
+          "risk_aversion": 1.0,
+          "concentration_strength": 1,
+          "turnover_aversion": 0.05,
+          "min_position_size": 0.0,
+          "max_position_size": 0.05
+        }
+      }
+    },
+    {
+      "name": "06_ml_price_ridge_shrunk",
+      "_note": "Same as 05 with alpha 1000. If it matches 05, the signal is mostly a few robust tilts; if it's much worse, the model needs the flexibility.",
+      "market_state_config": {
+        "lookback_window_key": "1y",
+        "market_frequency": "d",
+        "cash_allocation": 0.0,
+        "exogenous_tickers": [
+          "^VIX"
+        ],
+        "investment_universe": [],
+        "include_sp500_members": true
+      },
+      "signals_config": {
+        "apply_winsorizing": true,
+        "windsor_percentiles": {
+          "lower": 0.05,
+          "upper": 0.95
+        },
+        "ml_signals_config": {
+          "enabled": true,
+          "features_model": "cross_sectional_model",
+          "features": [
+            "mom_1m",
+            "mom_12m",
+            "vol_1m",
+            "vol_3m",
+            "reversal",
+            "max_return",
+            "high_52w",
+            "beta_1m",
+            "beta_1y",
+            "idiosyncratic_vol"
+          ],
+          "signals_model": "ridge",
+          "training_window": "2y",
+          "horizon": "1m",
+          "alpha": 1000.0,
+          "rebal_cadence": "1m",
+          "sample_stride": "1w"
+        }
+      },
+      "rebalance_problem": {
+        "strategy_type": "systematic_strategy",
+        "optimizer_type": "parameterized_optimizer",
+        "rebalance_frequency": "monthly",
+        "apply_tax_objective": false,
+        "monitoring_type": "long_only",
+        "signal_source": "ml_cross_sectional",
+        "constraints": {
+          "risk_aversion": 1.0,
+          "concentration_strength": 1,
+          "turnover_aversion": 0.05,
+          "min_position_size": 0.0,
+          "max_position_size": 0.05
+        }
+      }
+    },
+    {
+      "name": "07_ml_price_no_turnover_penalty",
+      "_note": "Same as 05 with turnover_aversion 0. Does the penalty pay for itself after the 0.3% transaction cost? Compare net return and turnover.",
+      "market_state_config": {
+        "lookback_window_key": "1y",
+        "market_frequency": "d",
+        "cash_allocation": 0.0,
+        "exogenous_tickers": [
+          "^VIX"
+        ],
+        "investment_universe": [],
+        "include_sp500_members": true
+      },
+      "signals_config": {
+        "apply_winsorizing": true,
+        "windsor_percentiles": {
+          "lower": 0.05,
+          "upper": 0.95
+        },
+        "ml_signals_config": {
+          "enabled": true,
+          "features_model": "cross_sectional_model",
+          "features": [
+            "mom_1m",
+            "mom_12m",
+            "vol_1m",
+            "vol_3m",
+            "reversal",
+            "max_return",
+            "high_52w",
+            "beta_1m",
+            "beta_1y",
+            "idiosyncratic_vol"
+          ],
+          "signals_model": "ridge",
+          "training_window": "2y",
+          "horizon": "1m",
+          "alpha": 1.0,
+          "rebal_cadence": "1m",
+          "sample_stride": "1w"
+        }
+      },
+      "rebalance_problem": {
+        "strategy_type": "systematic_strategy",
+        "optimizer_type": "parameterized_optimizer",
+        "rebalance_frequency": "monthly",
+        "apply_tax_objective": false,
+        "monitoring_type": "long_only",
+        "signal_source": "ml_cross_sectional",
+        "constraints": {
+          "risk_aversion": 1.0,
+          "concentration_strength": 1,
+          "turnover_aversion": 0.0,
+          "min_position_size": 0.0,
+          "max_position_size": 0.05
+        }
+      }
+    },
+    {
+      "name": "08_ml_price_plus_regime",
+      "_note": "Same as 05 plus the two VIX regime interactions. Tests whether momentum and reversal behave differently in high-volatility markets.",
+      "market_state_config": {
+        "lookback_window_key": "1y",
+        "market_frequency": "d",
+        "cash_allocation": 0.0,
+        "exogenous_tickers": [
+          "^VIX"
+        ],
+        "investment_universe": [],
+        "include_sp500_members": true
+      },
+      "signals_config": {
+        "apply_winsorizing": true,
+        "windsor_percentiles": {
+          "lower": 0.05,
+          "upper": 0.95
+        },
+        "ml_signals_config": {
+          "enabled": true,
+          "features_model": "cross_sectional_model",
+          "features": [
+            "mom_1m",
+            "mom_12m",
+            "vol_1m",
+            "vol_3m",
+            "reversal",
+            "max_return",
+            "high_52w",
+            "beta_1m",
+            "beta_1y",
+            "idiosyncratic_vol",
+            "mom_x_vol_regime",
+            "reversal_x_vol_regime"
+          ],
+          "signals_model": "ridge",
+          "training_window": "2y",
+          "horizon": "1m",
+          "alpha": 1.0,
+          "rebal_cadence": "1m",
+          "sample_stride": "1w"
+        }
+      },
+      "rebalance_problem": {
+        "strategy_type": "systematic_strategy",
+        "optimizer_type": "parameterized_optimizer",
+        "rebalance_frequency": "monthly",
+        "apply_tax_objective": false,
+        "monitoring_type": "long_only",
+        "signal_source": "ml_cross_sectional",
+        "constraints": {
+          "risk_aversion": 1.0,
+          "concentration_strength": 1,
+          "turnover_aversion": 0.05,
+          "min_position_size": 0.0,
+          "max_position_size": 0.05
+        }
+      }
+    },
+    {
+      "name": "09_ml_price_gbm",
+      "_note": "Same as 05 with gradient boosting (depth 3, 100 trees). Nonlinear model vs ridge: watch whether IC improves or just turnover.",
+      "market_state_config": {
+        "lookback_window_key": "1y",
+        "market_frequency": "d",
+        "cash_allocation": 0.0,
+        "exogenous_tickers": [
+          "^VIX"
+        ],
+        "investment_universe": [],
+        "include_sp500_members": true
+      },
+      "signals_config": {
+        "apply_winsorizing": true,
+        "windsor_percentiles": {
+          "lower": 0.05,
+          "upper": 0.95
+        },
+        "ml_signals_config": {
+          "enabled": true,
+          "features_model": "cross_sectional_model",
+          "features": [
+            "mom_1m",
+            "mom_12m",
+            "vol_1m",
+            "vol_3m",
+            "reversal",
+            "max_return",
+            "high_52w",
+            "beta_1m",
+            "beta_1y",
+            "idiosyncratic_vol"
+          ],
+          "signals_model": "gradientboostingregressor",
+          "training_window": "2y",
+          "horizon": "1m",
+          "alpha": 1.0,
+          "rebal_cadence": "1m",
+          "sample_stride": "1w",
+          "max_depth": 3,
+          "n_estimators": 100,
+          "learning_rate": 0.05
+        }
+      },
+      "rebalance_problem": {
+        "strategy_type": "systematic_strategy",
+        "optimizer_type": "parameterized_optimizer",
+        "rebalance_frequency": "monthly",
+        "apply_tax_objective": false,
+        "monitoring_type": "long_only",
+        "signal_source": "ml_cross_sectional",
+        "constraints": {
+          "risk_aversion": 1.0,
+          "concentration_strength": 1,
+          "turnover_aversion": 0.05,
+          "min_position_size": 0.0,
+          "max_position_size": 0.05
+        }
+      }
+    },
+    {
+      "name": "10_ml_130_30",
+      "_note": "The 05 signal as a 130/30 book: 1.3 long, 0.3 short, net 1.0. Does shorting the worst names add anything over long-only?",
+      "market_state_config": {
+        "lookback_window_key": "1y",
+        "market_frequency": "d",
+        "cash_allocation": 0.0,
+        "exogenous_tickers": [
+          "^VIX"
+        ],
+        "investment_universe": [],
+        "include_sp500_members": true
+      },
+      "signals_config": {
+        "apply_winsorizing": true,
+        "windsor_percentiles": {
+          "lower": 0.05,
+          "upper": 0.95
+        },
+        "ml_signals_config": {
+          "enabled": true,
+          "features_model": "cross_sectional_model",
+          "features": [
+            "mom_1m",
+            "mom_12m",
+            "vol_1m",
+            "vol_3m",
+            "reversal",
+            "max_return",
+            "high_52w",
+            "beta_1m",
+            "beta_1y",
+            "idiosyncratic_vol"
+          ],
+          "signals_model": "ridge",
+          "training_window": "2y",
+          "horizon": "1m",
+          "alpha": 1.0,
+          "rebal_cadence": "1m",
+          "sample_stride": "1w"
+        }
+      },
+      "rebalance_problem": {
+        "strategy_type": "systematic_strategy",
+        "optimizer_type": "parameterized_optimizer",
+        "rebalance_frequency": "monthly",
+        "apply_tax_objective": false,
+        "monitoring_type": "long_only",
+        "signal_source": "ml_cross_sectional",
+        "constraints": {
+          "max_long": 1.3,
+          "max_short": 0.3,
+          "risk_aversion": 1.0,
+          "concentration_strength": 1,
+          "turnover_aversion": 0.05,
+          "min_position_size": -0.03,
+          "max_position_size": 0.05
+        }
+      }
+    },
+    {
+      "name": "11_ml_market_neutral",
+      "_note": "The 05 signal with no market exposure: 1.0 long, 1.0 short, net 0, sectors within +/-10%. Pure stock selection; judge it on Sharpe and IC, and expect low correlation to SPY.",
+      "market_state_config": {
+        "lookback_window_key": "1y",
+        "market_frequency": "d",
+        "cash_allocation": 0.0,
+        "exogenous_tickers": [
+          "^VIX"
+        ],
+        "investment_universe": [],
+        "include_sp500_members": true
+      },
+      "signals_config": {
+        "apply_winsorizing": true,
+        "windsor_percentiles": {
+          "lower": 0.05,
+          "upper": 0.95
+        },
+        "ml_signals_config": {
+          "enabled": true,
+          "features_model": "cross_sectional_model",
+          "features": [
+            "mom_1m",
+            "mom_12m",
+            "vol_1m",
+            "vol_3m",
+            "reversal",
+            "max_return",
+            "high_52w",
+            "beta_1m",
+            "beta_1y",
+            "idiosyncratic_vol"
+          ],
+          "signals_model": "ridge",
+          "training_window": "2y",
+          "horizon": "1m",
+          "alpha": 1.0,
+          "rebal_cadence": "1m",
+          "sample_stride": "1w"
+        }
+      },
+      "rebalance_problem": {
+        "strategy_type": "systematic_strategy",
+        "optimizer_type": "parameterized_optimizer",
+        "rebalance_frequency": "monthly",
+        "apply_tax_objective": false,
+        "monitoring_type": "long_only",
+        "signal_source": "ml_cross_sectional",
+        "constraints": {
+          "max_long": 1.0,
+          "max_short": 1.0,
+          "risk_aversion": 1.0,
+          "concentration_strength": 1,
+          "turnover_aversion": 0.05,
+          "min_position_size": -0.04,
+          "max_position_size": 0.04,
+          "sector_constraints": {
+            "Information Technology": [
+              -0.1,
+              0.1
+            ],
+            "Health Care": [
+              -0.1,
+              0.1
+            ],
+            "Financials": [
+              -0.1,
+              0.1
+            ],
+            "Consumer Discretionary": [
+              -0.1,
+              0.1
+            ],
+            "Industrials": [
+              -0.1,
+              0.1
+            ],
+            "Consumer Staples": [
+              -0.1,
+              0.1
+            ],
+            "Communication Services": [
+              -0.1,
+              0.1
+            ],
+            "Energy": [
+              -0.1,
+              0.1
+            ],
+            "Utilities": [
+              -0.1,
+              0.1
+            ],
+            "Materials": [
+              -0.1,
+              0.1
+            ],
+            "Real Estate": [
+              -0.1,
+              0.1
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

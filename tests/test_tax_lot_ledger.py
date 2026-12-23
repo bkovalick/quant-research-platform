@@ -107,3 +107,80 @@ def test_realized_tax_is_booked_and_lowest_tax_lots_are_sold_first():
     assert ledger.realized_tax == pytest.approx(0.0, abs=1e-6)
     assert sorted(lots["AcquisitionPrice"].round(6)) == [100.0, 150.0]
     assert len(lots) == 2
+
+def test_apply_rebalance_returns_the_tax_it_realized_as_a_fraction_of_nav():
+    dates = pd.DatetimeIndex(["2020-01-31", "2021-03-01"])
+    prices = pd.DataFrame({"AAA": [100.0, 200.0]}, index=dates)
+    market_state = SimpleNamespace(investment_prices=prices)
+    portfolio = Portfolio()
+    portfolio.initialize(dates, np.array(["AAA"]), np.array([1.0]))
+    ledger = TaxLotLedger()
+    ledger.initialize(market_state, portfolio, cursor=0)            # bought at 100
+    weights = portfolio.drift(np.array([1.0]), np.array([1.0]), 1)   # doubles; held over a year
+    portfolio.apply(np.array([0.5]), weights, 1)                     # sell half
+    tax = ledger.apply_rebalance(market_state, portfolio, RebalanceSolution(
+        pd.Series([0.5], index=["AAA"]), {}, 0.0, None), 1)
+    # Half of NAV sold, half of it gain, at the 20% long-term rate: 0.5 * 0.5 * 0.2 = 5% of NAV.
+    assert tax == pytest.approx(0.05)
+    assert tax == pytest.approx(ledger.realized_tax / ledger.nav)
+
+
+def _two_stock_ledger(prices_after: list):
+    """AAA and BBB bought at 100 on 2020-01-31, half the portfolio each; prices move to prices_after."""
+    dates = pd.DatetimeIndex(["2020-01-31", "2021-03-01", "2021-04-01"])
+    prices = pd.DataFrame({"AAA": [100.0, prices_after[0], prices_after[0]],
+                           "BBB": [100.0, prices_after[1], prices_after[1]]}, index=dates)
+    market_state = SimpleNamespace(investment_prices=prices)
+    portfolio = Portfolio()
+    portfolio.initialize(dates, np.array(["AAA", "BBB"]), np.array([0.5, 0.5]))
+    ledger = TaxLotLedger()
+    ledger.initialize(market_state, portfolio, cursor=0)
+    moves = np.array(prices_after) / 100.0 - 1.0
+    weights = portfolio.drift(np.array([0.5, 0.5]), moves, 1)
+    return market_state, portfolio, ledger, weights
+
+
+def _rebalance(market_state, portfolio, ledger, target, prev, cursor):
+    portfolio.apply(target, prev, cursor)
+    return ledger.apply_rebalance(market_state, portfolio, RebalanceSolution(
+        pd.Series(target, index=["AAA", "BBB"]), {}, 0.0, None), cursor)
+
+
+def test_gains_and_losses_in_one_rebalance_are_netted_across_stocks():
+    market_state, portfolio, ledger, w = _two_stock_ledger([200.0, 50.0])   # AAA doubles, BBB halves
+    _rebalance(market_state, portfolio, ledger, w * 0.5, w, 1)              # sell half of each
+    # Gain $250M on AAA, loss $125M on BBB, both long-term (20%): tax on the net $125M only.
+    assert ledger.realized_tax == pytest.approx(0.2 * 125e6)
+    assert ledger.tax_credit == pytest.approx(0.0)
+
+
+def test_unused_losses_carry_forward_to_later_gains():
+    market_state, portfolio, ledger, w = _two_stock_ledger([200.0, 50.0])
+    target = np.array([w[0], 0.0])                                           # sell all of BBB: loss only
+    assert _rebalance(market_state, portfolio, ledger, target, w, 1) == 0.0
+    assert ledger.tax_credit == pytest.approx(0.2 * 250e6)                   # $250M loss at 20%
+    w2 = portfolio.drift(target, np.array([0.0, 0.0]), 2)
+    _rebalance(market_state, portfolio, ledger, w2 * np.array([0.5, 0.0]), w2, 2)   # sell half of AAA: $250M gain
+    assert ledger.realized_tax == pytest.approx(0.0)                         # fully offset by the credit
+    assert ledger.tax_credit == pytest.approx(0.0)
+
+
+def test_trimming_a_position_sells_its_loss_lots_first():
+    dates = pd.DatetimeIndex(["2020-01-31", "2020-03-02", "2021-04-01"])
+    prices = pd.DataFrame({"AAA": [100.0, 200.0, 150.0]}, index=dates)
+    market_state = SimpleNamespace(investment_prices=prices)
+    portfolio = Portfolio()
+    portfolio.initialize(dates, np.array(["AAA"]), np.array([0.5]))
+    ledger = TaxLotLedger()
+    ledger.initialize(market_state, portfolio, cursor=0)                     # lot at 100
+    w = portfolio.drift(np.array([0.5]), np.array([1.0]), 1)
+    portfolio.apply(np.array([1.0]), w, 1)                                   # top up: lot at 200
+    ledger.apply_rebalance(market_state, portfolio, RebalanceSolution(pd.Series([1.0], index=["AAA"]), {}, 0.0, None), 1)
+    w = portfolio.drift(np.array([1.0]), np.array([-0.25]), 2)               # 150: lot@100 gains, lot@200 loses
+    portfolio.apply(np.array([0.7]), w, 2)                                   # sell $338M; the loss lot holds $375M
+    ledger.apply_rebalance(market_state, portfolio, RebalanceSolution(pd.Series([0.7], index=["AAA"]), {}, 0.0, None), 2)
+    lots = ledger.tax_lots
+    assert ledger.realized_tax == 0.0                                        # only the losing lot was sold
+    assert ledger.tax_credit > 0
+    assert 100.0 in set(lots["AcquisitionPrice"].round(6))
+

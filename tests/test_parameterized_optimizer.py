@@ -85,3 +85,20 @@ def test_turnover_aversion_matches_and_reduces_trading():
     assert abs(traded[0] - traded[1]) < 1e-4          # blank and 0 both mean off
     assert traded[1] >= traded[2] - 1e-6 >= traded[3] - 2e-6
     assert traded[3] < traded[1]
+
+
+def test_risk_model_falls_back_to_eigh_when_arpack_fails(monkeypatch):
+    """ARPACK can fail outright (error 3) on a near-degenerate covariance; the full eigh fallback must take over."""
+    import domain.optimizers.parameterized_optimizer as po
+    from scipy.sparse.linalg import ArpackError
+
+    def failing_eigsh(*args, **kwargs):
+        raise ArpackError(3)
+
+    monkeypatch.setattr(po, "eigsh", failing_eigsh)
+    rng = np.random.default_rng(0)
+    a = rng.normal(0, 0.1, (8, 8))
+    cov = a @ a.T + np.eye(8) * 0.01
+    F, d = ParameterizedOptimizer._risk_model(cov, k=3)
+    assert F.shape == (8, 3)
+    np.testing.assert_allclose(np.sum(F ** 2, axis=1) + d ** 2, np.diag(cov))

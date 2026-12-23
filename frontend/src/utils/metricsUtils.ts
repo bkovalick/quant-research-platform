@@ -151,7 +151,9 @@ export function useEffectiveSummary(runs: any[], window: DateWindow | null): Rec
           const summary = await getEffectiveSummary(run, window)
           return [run.run_id, summary] as const
         }
-        catch {
+        catch (err) {
+          // Shown as a blank row; log why so a failed /compute_summary call is visible in the console
+          console.error(`Windowed summary failed for ${run.strategy_name}:`, err)
           return [run.run_id, {}] as const
         }
       }))

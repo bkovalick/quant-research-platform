@@ -5,6 +5,7 @@ import logging
 import multiprocessing 
 import json
 import threading
+from dataclasses import dataclass
 from datetime import datetime
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from typing import Optional
@@ -148,10 +149,8 @@ def build_signals_factory(strategy_cfg: dict, market_state: MarketState) -> Sign
     return signals_factory
 
 def build_tax_lot_ledger(rebalance_problem) -> Optional[TaxLotLedger]:
-    """Build a TaxLotLedger if the rebalance problem applies a tax objective."""
-    if rebalance_problem.apply_tax_objective:
-        return TaxLotLedger()
-    return None
+    """Every run gets a ledger, so realized taxes are reported whether or not the optimizer minimizes them."""
+    return TaxLotLedger()
 
 def run_strategy_worker(strategy_cfg: dict,
                         market_store_config: MarketStoreConfig,
@@ -179,11 +178,20 @@ def run_strategy_worker(strategy_cfg: dict,
     report(phase="done")
     return run
 
-def _run_strategy(strategy_cfg: dict, market_store_config: MarketStoreConfig, report) -> StrategyRun:
-    logger.info(f"Running strategy: {strategy_cfg.get('name', 'Unnamed Strategy')}")
-    print(f"Running strategy: {strategy_cfg.get('name', 'Unnamed Strategy')}")
-    check_signal_settings(strategy_cfg)
-    report(phase="loading_data")
+@dataclass
+class StrategyComponents:
+    """Everything needed to step one strategy through the market: shared by backtests and trading."""
+    market_state: MarketState
+    market_state_config: MarketStateConfig
+    rebalance_problem: RebalanceProblem
+    strategy: object
+    signals_factory: SignalFactory
+    portfolio: Portfolio
+    tax_lot_ledger: Optional[TaxLotLedger]
+
+
+def build_strategy_components(strategy_cfg: dict, market_store_config: MarketStoreConfig) -> StrategyComponents:
+    """Load the market data and build the strategy, its signals, portfolio and tax ledger from config."""
     market_store = get_market_store(market_store_config)
     market_state_config = build_market_state_config(strategy_cfg)
     market_state = MarketState(market_store, market_state_config)
@@ -192,24 +200,38 @@ def _run_strategy(strategy_cfg: dict, market_store_config: MarketStoreConfig, re
         RebalanceProblemConfig.from_dict(strategy_cfg["rebalance_problem"]), market_state,
         market_store_config, market_state_config
     )
-    
     optimizer = OptimizerFactory.create_optimizer(rebalance_problem.optimizer_type, rebalance_problem)
-    tax_lot_ledger = build_tax_lot_ledger(rebalance_problem)
-    strategy = StrategyFactory.create_strategy(rebalance_problem, optimizer)
-    signals_factory = build_signals_factory(strategy_cfg, market_state)
     portfolio = Portfolio(
         financing_rate=market_store_config.risk_free_rate + rebalance_problem.financing_spread,
         periods_per_year=market_state_config.annual_trading_days,
         transaction_cost=market_store_config.transaction_cost,
         cash_index=rebalance_problem.cash_index,
     )
-    
+    return StrategyComponents(
+        market_state=market_state,
+        market_state_config=market_state_config,
+        rebalance_problem=rebalance_problem,
+        strategy=StrategyFactory.create_strategy(rebalance_problem, optimizer),
+        signals_factory=build_signals_factory(strategy_cfg, market_state),
+        portfolio=portfolio,
+        tax_lot_ledger=build_tax_lot_ledger(rebalance_problem),
+    )
+
+
+def _run_strategy(strategy_cfg: dict, market_store_config: MarketStoreConfig, report) -> StrategyRun:
+    logger.info(f"Running strategy: {strategy_cfg.get('name', 'Unnamed Strategy')}")
+    print(f"Running strategy: {strategy_cfg.get('name', 'Unnamed Strategy')}")
+    check_signal_settings(strategy_cfg)
+    report(phase="loading_data")
+    c = build_strategy_components(strategy_cfg, market_store_config)
+    market_state, market_state_config, rebalance_problem = c.market_state, c.market_state_config, c.rebalance_problem
+
     run = BacktestingEngine(
-        portfolio, 
-        strategy, 
-        market_state, 
-        signals_factory,
-        tax_lot_ledger,
+        c.portfolio,
+        c.strategy,
+        market_state,
+        c.signals_factory,
+        c.tax_lot_ledger,
         progress_callback=lambda pct, as_of: report(
             phase="running", pct=pct, as_of=as_of.strftime("%Y-%m-%d")
         ),

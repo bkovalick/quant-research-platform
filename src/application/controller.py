@@ -90,7 +90,7 @@ class _Job:
 
 _JOBS: "OrderedDict[str, _Job]" = OrderedDict()
 _JOBS_LOCK = threading.Lock()
-_MAX_JOBS = 20
+_MAX_JOBS = 3   # finished jobs kept in memory; results are also saved under backtest_results/
 
 def _run_job(job: _Job, config: dict, parallel: bool, max_workers: int, persist: bool) -> None:
     """Execute an experiment job, handling parallel execution, progress tracking, and persistence."""

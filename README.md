@@ -50,7 +50,6 @@ src/
 ├── run_local.py           command-line runs
 ├── analytics/             PerformanceAnalyzer, diagnostics (IC, factor regression), attribution
 ├── application/           FastAPI routes, ExperimentRunner, result files, Excel report, parameter sweeps
-├── config/                example experiment_*.json files
 ├── domain/
 │   ├── market_state.py    prices, returns, tradable assets and the backtest cursor
 │   ├── machine_learning/  FeatureBuilder, CrossSectionalModel (ridge, gradient boosting, random forest)
@@ -65,9 +64,15 @@ src/
 ├── reference/             asset class and sector maps
 ├── services/              strategy, optimizer and signal factories, UI catalog
 ├── simulation/            BacktestingEngine
-├── trading_engine/        live and paper order submission through Alpaca
+├── run_trading.py         trade a deployed strategy in a simulated or Alpaca paper account
+├── trading_engine/        orchestrator (target weights to orders), simulated and Alpaca brokers
 └── utils/                 lookback windows, rebalance steps, logging
 ```
+
+Strategy configs live outside `src/`, in `strategy_configs/`:
+
+- `experiments/`: experiment files for research runs. The UI's Load dropdown lists them (Vite copies them into `frontend/public/`).
+- `deployed/`: one file per strategy being traded, read by `src/run_trading.py`.
 
 ### Data
 
@@ -131,7 +136,7 @@ An experiment has a `market_store_config` shared by every strategy, and a list o
 import json
 from application.experiment_runner import ExperimentRunner
 
-with open("src/config/experiment_full_suite.json") as f:
+with open("strategy_configs/experiments/experiment_full_suite.json") as f:
     config = json.load(f)
 
 experiment = ExperimentRunner(config).run_parallel()
@@ -210,7 +215,7 @@ Runs started from the UI stay in the browser session unless **Save results to da
 - **Taxes:** the tax-aware optimizer penalizes realizing gains. Losses don't offset gains or carry forward, there is no wash-sale rule, and reported returns are pre-tax.
 - **Turnover cap (`turnover_limit`, optional):** forced sales of assets that become untradable (they left the index or have a gap in their price history) count toward the cap. With a tight cap, a rebalance can become infeasible. It then logs `solver_failure_fallback` and keeps the previous weights.
 - **`optimizer_vol_constraint` is accepted but not applied.** Use `strategy_rules.vol_target` for volatility targeting.
-- **Logging:** the server writes to `src/app.log`, but backtest workers only log warnings to the uvicorn terminal.
+- **Logging:** logs go to `logs/<YYYY-MM-DD>.log` at the repo root, one file per date; every run that day (server, `run_local.py`, `run_trading.py`) appends to it. Backtest workers only log warnings to the uvicorn terminal.
 
 ## Conventions
 

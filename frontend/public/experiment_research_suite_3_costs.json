@@ -1,0 +1,134 @@
+{
+  "_description": "Cost check: the main candidate with and without the tax objective at double the transaction cost (0.6% per side instead of 0.3%). Compare with the same two strategies in suite 3.",
+  "database_name": "research.duckdb",
+  "market_store_config": {
+    "start_date": "2010-01-01",
+    "end_date": "2026-12-18",
+    "data_source": {
+      "yfinance": null
+    },
+    "fundamental_data_source": {
+      "edgar": null
+    },
+    "benchmark": "SPY",
+    "risk_free_rate": 0.015,
+    "transaction_cost": 0.006,
+    "apply_market_caps": false,
+    "historical_sp500_tickers_path": "data/S&P 500 Historical Components & Changes.csv",
+    "tickers": [
+      "^VIX"
+    ]
+  },
+  "strategies": [
+    {
+      "name": "06_fundamentals_q_cost2x",
+      "_note": "Double transaction cost (0.6%). Main candidate: suite 2's 03 (all 7 fundamentals, the best IC) on suite 2's 08 schedule (quarterly rebalance and retraining). Compare 02-05 and 07-12 against this.",
+      "market_state_config": {
+        "lookback_window_key": "1y",
+        "market_frequency": "d",
+        "cash_allocation": 0.0,
+        "exogenous_tickers": [
+          "^VIX"
+        ],
+        "investment_universe": [],
+        "include_sp500_members": true
+      },
+      "signals_config": {
+        "apply_winsorizing": true,
+        "windsor_percentiles": {
+          "lower": 0.05,
+          "upper": 0.95
+        },
+        "ml_signals_config": {
+          "enabled": true,
+          "features_model": "cross_sectional_model",
+          "features": [
+            "equity_to_assets",
+            "return_on_equity",
+            "accruals",
+            "gross_profit",
+            "asset_growth",
+            "book_to_market",
+            "size"
+          ],
+          "signals_model": "ridge",
+          "training_window": "3y",
+          "horizon": "3m",
+          "alpha": 10000.0,
+          "rebal_cadence": "3m",
+          "sample_stride": "1w"
+        }
+      },
+      "rebalance_problem": {
+        "strategy_type": "systematic_strategy",
+        "optimizer_type": "parameterized_optimizer",
+        "rebalance_frequency": "quarterly",
+        "apply_tax_objective": false,
+        "monitoring_type": "long_only",
+        "signal_source": "ml_cross_sectional",
+        "constraints": {
+          "risk_aversion": 1.0,
+          "concentration_strength": 1,
+          "turnover_aversion": 0.3,
+          "min_position_size": 0.0,
+          "max_position_size": 0.05
+        }
+      }
+    },
+    {
+      "name": "07_fundamentals_q_tax_cost2x",
+      "_note": "Double transaction cost (0.6%). 06 with the tax objective: the optimizer avoids realizing gains and picks which lots to sell. Compare after_tax_return and realized_tax with 06, not just return.",
+      "market_state_config": {
+        "lookback_window_key": "1y",
+        "market_frequency": "d",
+        "cash_allocation": 0.0,
+        "exogenous_tickers": [
+          "^VIX"
+        ],
+        "investment_universe": [],
+        "include_sp500_members": true
+      },
+      "signals_config": {
+        "apply_winsorizing": true,
+        "windsor_percentiles": {
+          "lower": 0.05,
+          "upper": 0.95
+        },
+        "ml_signals_config": {
+          "enabled": true,
+          "features_model": "cross_sectional_model",
+          "features": [
+            "equity_to_assets",
+            "return_on_equity",
+            "accruals",
+            "gross_profit",
+            "asset_growth",
+            "book_to_market",
+            "size"
+          ],
+          "signals_model": "ridge",
+          "training_window": "3y",
+          "horizon": "3m",
+          "alpha": 10000.0,
+          "rebal_cadence": "3m",
+          "sample_stride": "1w"
+        }
+      },
+      "rebalance_problem": {
+        "strategy_type": "systematic_strategy",
+        "optimizer_type": "parameterized_optimizer",
+        "rebalance_frequency": "quarterly",
+        "apply_tax_objective": true,
+        "monitoring_type": "long_only",
+        "signal_source": "ml_cross_sectional",
+        "constraints": {
+          "risk_aversion": 1.0,
+          "concentration_strength": 1,
+          "turnover_aversion": 0.3,
+          "min_position_size": 0.0,
+          "max_position_size": 0.05
+        }
+      }
+    }
+  ]
+}

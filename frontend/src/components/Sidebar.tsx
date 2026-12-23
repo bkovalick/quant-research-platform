@@ -113,7 +113,7 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
   })
   const [transactionCost, setTransactionCost] = useState(0.003)
   const [benchmark, setBenchmark] = useState("SPY")
-  const [riskFreeRate, setRiskFreeRate] = useState(0.03)
+  const [riskFreeRate, setRiskFreeRate] = useState(0.015)
   const [priceSource, setPriceSource] = useState<"yfinance" | "csv">("yfinance")
   const [priceCsvPath, setPriceCsvPath] = useState("")
   const [priceCsvInfo, setPriceCsvInfo] = useState<string | null>(null)
@@ -130,15 +130,25 @@ export default function Sidebar({ setExperiment, experiment, pinnedNames }: any)
   const [mlFeatureCatalog, setMlFeatureCatalog] = useState<MlFeatureCatalog | null>(null)
   const [catalog, setCatalog] = useState<Catalog | null>(null)
 
+  // Load the feature list and catalog; while the backend is down (e.g. restarting), retry every
+  // few seconds so they appear once it is back, without a page reload that would clear pinned runs.
   useEffect(() => {
     let cancelled = false
-    fetchMlFeatures()
-      .then(catalog => { if (!cancelled) setMlFeatureCatalog(catalog) })
-      .catch(() => { /* backend not running: the checklist shows a note instead */ })
-    fetchCatalog()
-      .then(c => { if (!cancelled) setCatalog(c) })
-      .catch(() => { /* backend not running: the Strategy Type section shows a note instead */ })
-    return () => { cancelled = true }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let haveFeatures = false, haveCatalog = false
+    const load = async () => {
+      if (!haveFeatures) {
+        try { const f = await fetchMlFeatures(); if (cancelled) return; setMlFeatureCatalog(f); haveFeatures = true }
+        catch { /* backend not running: the checklist shows a note meanwhile */ }
+      }
+      if (!haveCatalog) {
+        try { const c = await fetchCatalog(); if (cancelled) return; setCatalog(c); haveCatalog = true }
+        catch { /* backend not running: the Strategy Type section shows a note meanwhile */ }
+      }
+      if (!cancelled && !(haveFeatures && haveCatalog)) timer = setTimeout(load, 5000)
+    }
+    load()
+    return () => { cancelled = true; clearTimeout(timer) }
   }, [])
 
   // Signals and strategy types come from the backend registry (GET /catalog), so a new

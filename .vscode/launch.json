@@ -2,7 +2,7 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Python Debugger: Launch strategy runner",
+            "name": "Python Debugger: Launch Strategy Runner",
             "type": "debugpy",
             "request": "launch",
             "program": "src/run_local.py",
@@ -13,6 +13,19 @@
                 "PYTHONPATH": "${workspaceFolder}/src",
                 "OPENBLAS_NUM_THREADS": "1"
             }
+        },
+        {
+            "name": "Python Debugger: Launch Trading Engine",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "src/run_trading.py",
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}",
+            "python": "${workspaceFolder}/.venv/Scripts/python.exe",
+            "env": {
+                "PYTHONPATH": "${workspaceFolder}/src",
+                "OPENBLAS_NUM_THREADS": "1"
+            }            
         }
-    ]
+    ], 
 }

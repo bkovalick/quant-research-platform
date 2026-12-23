@@ -13,6 +13,7 @@ import ReturnDistribution from "./components/ReturnDistribution"
 import { colorForRun } from "./utils/strategyColors"
 import DownloadReport from "./components/DownloadReport"
 import AttributionPage from "./components/AttributionPage"
+import LivePage from "./components/LivePage"
 import type { DateWindow } from "./utils/metricsUtils"
 import { button } from "./utils/ui"
 import { formatStrategyName } from "./utils/strategyName"
@@ -153,6 +154,13 @@ export default function App() {
 
           {page === "attribution" && (
             <AttributionPage
+              runs={runs}
+              selectedRun={selectedRun}
+              onSelectRun={setSelectedRun}
+            />
+          )}
+          {page === "live" && (
+            <LivePage
               runs={runs}
               selectedRun={selectedRun}
               onSelectRun={setSelectedRun}

@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 import cvxpy as cp
-from scipy.sparse.linalg import eigsh, ArpackNoConvergence
+from scipy.sparse.linalg import eigsh, ArpackError
 
 from domain.signals.signals import Signals
 from models.rebalance_problem import RebalanceProblem
@@ -224,7 +224,7 @@ class ParameterizedOptimizer(TargetWeightOptimizer):
 
 		try:
 			vals, vecs = eigsh(cov, k=k, which="LA")
-		except ArpackNoConvergence:
+		except ArpackError:   # no convergence, or ARPACK failing outright on a near-degenerate covariance
 			vals, vecs = np.linalg.eigh(cov)
 			vals, vecs = vals[-k:], vecs[:, -k:]
 

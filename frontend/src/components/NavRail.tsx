@@ -1,7 +1,7 @@
 import { useState } from "react"
 import type { CSSProperties } from "react"
 
-export type Page = "results" | "attribution"
+export type Page = "results" | "attribution" | "live"
 
 interface Props {
   page: Page
@@ -58,17 +58,15 @@ export default function NavRail({ page, onNavigate, onOpenLab, labOpen }: Props)
         title="Factor attribution over time"
       />
 
-      <div style={{ flex: 1 }} />
+      <div style={{ borderTop: "1px solid var(--border-muted)", margin: "8px 4px" }} />
 
       <RailItem
         icon={<PulseIcon />}
         label="Live"
         expanded={expanded}
-        active={false}
-        // disabled
-        onClick={() => {}}
+        active={page === "live" && !labOpen}
+        onClick={() => onNavigate("live")}
         title="Paper trading — pending a strategy with verified alpha"
-        badge="soon"
       />
     </nav>
   )

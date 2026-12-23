@@ -43,6 +43,18 @@ export default function StrategyDetails({ runs, onWindowChange, dateWindow }: Pr
     return Array.from(dateSet).sort()
   }, [runs])
 
+  // Year marks on the slider track. The track always spans the whole run (not the zoomed
+  // chart), so it needs its own scale; positions use the same index math as getDateAtPct.
+  const yearTicks = useMemo(() => {
+    const ticks: { year: string; pct: number }[] = []
+    const last = Math.max(allDates.length - 1, 1)
+    allDates.forEach((d, i) => {
+      if (i > 0 && d.slice(0, 4) !== allDates[i - 1].slice(0, 4)) ticks.push({ year: d.slice(0, 4), pct: (i / last) * 100 })
+    })
+    const step = Math.ceil(ticks.length / 12)
+    return ticks.filter((_, i) => i % step === 0)
+  }, [allDates])
+
   // Build chart data — each run rebases to its own first available date
   const data = useMemo(() => {
     const runMaps: Record<string, Record<string, number>> = {}
@@ -236,6 +248,7 @@ export default function StrategyDetails({ runs, onWindowChange, dateWindow }: Pr
         >
           {/* Background track */}
           <div style={sliderTrackBg} />
+          {yearTicks.map(t => <div key={t.year} style={{ ...tickMark, left: `${t.pct}%` }} />)}
           {/* Active range fill */}
           <div style={{
             position: "absolute",
@@ -258,9 +271,8 @@ export default function StrategyDetails({ runs, onWindowChange, dateWindow }: Pr
             onMouseDown={(e) => { e.stopPropagation(); handleThumbMouseDown(e, "end") }}
           />
         </div>
-        <div style={sliderLabels}>
-          <span style={sliderLabelText}>{formatDate(allDates[0])}</span>
-          <span style={sliderLabelText}>{formatDate(allDates[allDates.length - 1])}</span>
+        <div style={tickRow}>
+          {yearTicks.map(t => <span key={t.year} style={{ ...tickLabel, left: `${t.pct}%` }}>{t.year}</span>)}
         </div>
       </div>
 
@@ -328,10 +340,14 @@ const thumbStyle: CSSProperties = {
   zIndex: 5,
   boxSizing: "border-box"
 }
-const sliderLabels: CSSProperties = {
-  display: "flex", justifyContent: "space-between", marginTop: 6
+const tickMark: CSSProperties = {
+  position: "absolute", top: "50%", width: 1, height: 10, transform: "translate(-50%, -50%)",
+  background: "var(--text-muted)", opacity: 0.5, pointerEvents: "none", zIndex: 1
 }
-const sliderLabelText: CSSProperties = { fontSize: 10, color: "var(--text-muted)" }
+const tickRow: CSSProperties = { position: "relative", height: 14, marginTop: 2 }
+const tickLabel: CSSProperties = {
+  position: "absolute", transform: "translateX(-50%)", fontSize: 10, color: "var(--text-muted)", whiteSpace: "nowrap"
+}
 const legendContainer: CSSProperties = {
   display: "flex", justifyContent: "center", alignItems: "center",
   gap: 24, padding: "10px 16px", flexWrap: "wrap"
