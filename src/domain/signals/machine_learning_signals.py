@@ -135,7 +135,8 @@ class MLPredictorSignalsState:
         return self.cached_scores.reindex(all_tickers)
 
 @register_signal("ml_cross_sectional", "Machine Learning",
-                 config_keys=("ml_signals_config", "black_litterman"), order=60)
+                 config_keys=("ml_signals_config",), order=60,
+                 required_config="ml_signals_config")
 class MLPredictorSignal(RiskReturnSignals):
     def __init__(self, 
                  market_state: MarketState, 

@@ -42,7 +42,6 @@ export function starterStrategySet(): StrategySet {
           constraints: {
             concentration_strength: 1,
             risk_aversion: 1.0,
-            turnover_limit: 1.0,
             min_position_size: 0.0,
             max_position_size: 0.35,
           },

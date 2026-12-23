@@ -91,7 +91,6 @@
         "constraints": {
           "concentration_strength": 1,
           "risk_aversion": 1.0,
-          "turnover_limit": 1.0,
           "min_position_size": 0.0,
           "max_position_size": 0.1,
           "asset_class_constraints": {
@@ -219,7 +218,6 @@
         "constraints": {
           "concentration_strength": 1,
           "risk_aversion": 1.0,
-          "turnover_limit": 1.0,
           "min_position_size": 0.0,
           "max_position_size": 0.1,
           "asset_class_constraints": {
@@ -350,7 +348,6 @@
         "constraints": {
           "concentration_strength": 1,
           "risk_aversion": 1.0,
-          "turnover_limit": 1.0,
           "min_position_size": 0.0,
           "max_position_size": 0.1,
           "asset_class_constraints": {

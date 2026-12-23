@@ -147,10 +147,12 @@ class ParameterizedOptimizer(TargetWeightOptimizer):
 		risk = cp.sum_squares(self._F.T @ self._w_risky) + cp.sum_squares(cp.multiply(self._d, self._w_risky))
 		concentration = (getattr(rp, "concentration_strength", 0.0) or 0.0) * cp.sum_squares(self._w_risky)
 		trading_cost = getattr(rp, "transaction_cost", 0.003) * cp.sum(self._buys + self._sells)
+		turnover_cost = (getattr(rp, "turnover_aversion", None) or 0.0) * cp.norm1(self._w_risky - self._w0)
 		return cp.Maximize(self._mu @ self._w_risky
 						   - getattr(rp, "risk_aversion", 1.0) * risk
 						   - concentration
-						   - trading_cost)
+						   - trading_cost
+						   - turnover_cost)
 
 	def _update(self, rebalance_context: RebalanceContext, signal: Signals, current_weights: pd.Series) -> None:
 		"""Update per-date Parameter values for the optimization problem."""

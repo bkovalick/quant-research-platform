@@ -10,7 +10,7 @@ MAX_PERSISTENCE = 0.999
 
 @register_signal("volatility_forecast", "Volatility Forecast",
                  strategies=("systematic_strategy", "inverse_vol_strategy"),
-                 config_keys=("black_litterman",), order=40)
+                 order=40)
 class VolatilityForecastingSignals:
     def __init__(self, 
                  market_state: MarketState, 

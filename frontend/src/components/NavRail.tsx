@@ -65,7 +65,7 @@ export default function NavRail({ page, onNavigate, onOpenLab, labOpen }: Props)
         label="Live"
         expanded={expanded}
         active={false}
-        disabled
+        // disabled
         onClick={() => {}}
         title="Paper trading — pending a strategy with verified alpha"
         badge="soon"

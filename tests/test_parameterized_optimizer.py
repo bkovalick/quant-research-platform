@@ -68,3 +68,20 @@ def test_matches_target_weight_optimizer():
         np.testing.assert_allclose(got, expected, atol=1e-4)
         assert np.allclose(got[~np.array(tradable)], 0, atol=1e-4)
         current = got
+
+
+def test_turnover_aversion_matches_and_reduces_trading():
+    """The turnover penalty works the same in both optimizers, and a larger one trades less."""
+    import dataclasses
+    current = np.full(len(TICKERS), 1 / len(TICKERS))
+    traded = []
+    for aversion in (None, 0.0, 0.05, 0.5):
+        problem = dataclasses.replace(_problem(), turnover_limit=None, turnover_aversion=aversion)
+        context = _context(problem, current, [True] * 6)
+        expected = TargetWeightOptimizer().optimize(context, Signal(0)).target_weights.to_numpy(dtype=float)
+        got = ParameterizedOptimizer(problem).optimize(context, Signal(0)).target_weights.to_numpy(dtype=float)
+        np.testing.assert_allclose(got, expected, atol=1e-4)
+        traded.append(np.abs(got - current)[:-1].sum())
+    assert abs(traded[0] - traded[1]) < 1e-4          # blank and 0 both mean off
+    assert traded[1] >= traded[2] - 1e-6 >= traded[3] - 2e-6
+    assert traded[3] < traded[1]

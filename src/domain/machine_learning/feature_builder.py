@@ -195,7 +195,8 @@ class FeatureBuilder:
         """ One fundamental metric on the price grid, blank wherever the asset has no price. """
         if metric not in self.fundamental_data:
             raise ValueError(f"Fundamental metric '{metric}' is not loaded; "
-                             "set fundamental_data_source in market_store_config.")
+                             "set fundamental_data_source in market_store_config, "
+                             "and include individual stocks (ETFs have no fundamentals).")
         data = self.fundamental_data[metric].reindex(index=self.prices.index, columns=self.prices.columns)
         return data.where(self.prices.notna())
 

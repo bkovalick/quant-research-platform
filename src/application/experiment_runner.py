@@ -19,7 +19,7 @@ from simulation.backtesting_engine import BacktestingEngine
 from domain.market_state import MarketState
 from services.strategy_factory import StrategyFactory
 from services.optimizer_factory import OptimizerFactory
-from services.signals_factory import SignalFactory
+from services.signals_factory import SignalFactory, check_signal_settings
 from models.strategy_run import StrategyRun
 from models.market_config import MarketStoreConfig, MarketStateConfig
 from models.rebalance_config import RebalanceProblemConfig
@@ -182,6 +182,7 @@ def run_strategy_worker(strategy_cfg: dict,
 def _run_strategy(strategy_cfg: dict, market_store_config: MarketStoreConfig, report) -> StrategyRun:
     logger.info(f"Running strategy: {strategy_cfg.get('name', 'Unnamed Strategy')}")
     print(f"Running strategy: {strategy_cfg.get('name', 'Unnamed Strategy')}")
+    check_signal_settings(strategy_cfg)
     report(phase="loading_data")
     market_store = get_market_store(market_store_config)
     market_state_config = build_market_state_config(strategy_cfg)

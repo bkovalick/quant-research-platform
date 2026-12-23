@@ -13,7 +13,7 @@ We need to define what parameters we want to do sweeps on.
         b. Concentration Strength
         c. Max Return -> This might be turned off
         d. Risk Aversion
-        e. Turnover (turnover_limit) 
+        e. Turnover (turnover_aversion; turnover_limit is an optional hard cap)
         f. Volatility (optimizer_vol_constraint)
     5. signal_source -> black_litterman/risk_return/machine_learning/vol_forecasting/momentum
     6. Lookback Window (1y) -> How much time do we allow to pass before we start rebalancing (Similar to a warm up for all of our signals).

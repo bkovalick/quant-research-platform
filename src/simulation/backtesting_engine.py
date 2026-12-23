@@ -152,20 +152,22 @@ class BacktestingEngine:
             return weights
         restricted = np.where(tradable, weights, 0.0)
         freed = float(weights[~tradable].sum())
-        if abs(freed) < 1e-12:
+        if abs(freed) < 1e-6:
             return restricted
         if cash_index is not None and tradable[cash_index]:
             restricted[cash_index] += freed
             return restricted
         original_net, kept_net = float(weights.sum()), float(restricted.sum())
-        if abs(original_net) > 1e-12 and abs(kept_net) > 1e-12 and np.sign(original_net) == np.sign(kept_net):
+        gross = float(np.abs(weights).sum())
+        if abs(original_net) > 0.5 * gross and np.sign(kept_net) == np.sign(original_net):
             restricted *= original_net / kept_net
         return restricted
 
     @staticmethod
     def _apply_leverage(solution: RebalanceSolution, rebalance_problem: RebalanceProblem) -> RebalanceSolution:
+        """Apply leverage to the target weights if necessary."""
         leverage = getattr(rebalance_problem, "leverage", 1.0)
-        if leverage == 1.0 or solution.held:   # held weights already include the leverage
+        if leverage == 1.0 or solution.held:
             return solution
         return replace(solution, target_weights=solution.target_weights * leverage)
 
@@ -174,6 +176,7 @@ class BacktestingEngine:
         return FREQ_TO_STEPS.get(key, 1)
 
     def _build_backtest_run(self) -> BacktestRun:
+        """Build the backtest run object with portfolio and diagnostics."""
         diagnostics = self.strategy.get_diagnostics() if hasattr(self.strategy, "get_diagnostics") else {}
 
         if hasattr(self.signals_factory, "get_diagnostics"):
@@ -189,6 +192,7 @@ class BacktestingEngine:
                                  signals: dict,
                                  rebalance_problem: RebalanceProblem,
                                  tradable: Optional[pd.Series] = None) -> RebalanceContext:
+        """Build the rebalance context for the current step."""
         return RebalanceContext(
             tradable=tradable,
             cursor=cursor,

@@ -7,7 +7,8 @@ from domain.market_state import MarketState
 from domain.signals.registry import register_signal
 
 @register_signal("vix_basis", "VIX Basis", strategies=("vix_basis_strategy",),
-                 config_keys=("vix_basis",), order=90)
+                 config_keys=("vix_basis",), order=90,
+                 required_config="vix_basis")
 class VixBasisSignal:
     """
     Stateless point-in-time VIX term-structure ratio (front_index / back_index).

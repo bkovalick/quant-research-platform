@@ -4,7 +4,7 @@ from domain.market_state import MarketState
 from domain.signals.risk_return_signals import RiskReturnSignals
 from domain.signals.registry import register_signal
 
-@register_signal("momentum", "Momentum", config_keys=("momentum_skip_periods", "black_litterman"), order=50)
+@register_signal("momentum", "Momentum", config_keys=("momentum_skip_periods",), order=50)
 class MomentumSignals(RiskReturnSignals):
     def __init__(self, 
                 market_state: MarketState, 

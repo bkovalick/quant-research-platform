@@ -8,7 +8,8 @@ from models.signals_config import SignalsConfig
 from domain.market_state import MarketState
 from domain.signals.registry import register_signal
 
-@register_signal("black_litterman", "Black Litterman", config_keys=("black_litterman",), order=70)
+@register_signal("black_litterman", "Black Litterman", config_keys=("black_litterman",), order=70,
+                 required_config="black_litterman")
 class BlackLittermanSignal(RiskReturnSignals):
     def __init__(self, 
                  market_state: MarketState, 

@@ -10,7 +10,9 @@ if str(SRC) not in sys.path:
 
 from domain.signals.registry import signal_specs
 from domain.strategies.registry import get_strategy_spec, strategy_specs
+from models.market_config import MarketStateConfig
 from services.catalog import build_catalog
+from services.signals_factory import check_signal_settings
 
 
 def test_every_signal_drives_a_registered_strategy():
@@ -54,3 +56,40 @@ def test_catalog_matches_the_ui_lists_it_replaces():
 def test_unknown_strategy_type_is_rejected():
     with pytest.raises(ValueError, match="Unknown strategy type: nope"):
         get_strategy_spec("nope")
+
+
+def test_catalog_lookbacks_are_the_ones_a_run_accepts():
+    for frequency, windows in build_catalog()["lookback_windows"].items():
+        for key, bars in windows.items():
+            config = MarketStateConfig.from_dict({"market_frequency": frequency, "lookback_window_key": key})
+            assert config.lookback_window == bars
+
+
+REQUIRED = [s for s in signal_specs() if s.required_config]
+
+
+def _strategy(spec, signals_config):
+    return {"rebalance_problem": {"strategy_type": spec.strategies[0], "signal_source": spec.key},
+            "signals_config": signals_config}
+
+
+def test_signals_that_need_settings():
+    assert {s.key for s in REQUIRED} == {"ml_cross_sectional", "black_litterman", "pairs_trading", "vix_basis"}
+
+
+@pytest.mark.parametrize("spec", REQUIRED, ids=lambda s: s.key)
+@pytest.mark.parametrize("empty", [None, {}])
+def test_signal_without_its_settings_is_rejected(spec, empty):
+    with pytest.raises(ValueError, match=spec.required_config):
+        check_signal_settings(_strategy(spec, empty))
+    with pytest.raises(ValueError, match=spec.required_config):
+        check_signal_settings(_strategy(spec, {spec.required_config: empty}))
+    check_signal_settings(_strategy(spec, {spec.required_config: {"any": 1}}))
+
+
+def test_signals_with_defaults_and_signal_free_strategies_need_no_settings():
+    for spec in signal_specs():
+        if not spec.required_config:
+            check_signal_settings(_strategy(spec, None))
+    check_signal_settings({"rebalance_problem": {"strategy_type": "ewp_strategy",
+                                                 "signal_source": "ml_cross_sectional"}})

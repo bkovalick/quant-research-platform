@@ -46,6 +46,8 @@ export interface CatalogSignal {
   key: string
   label: string
   config_keys: string[]
+  /** signals_config block the signal can't run without; null if it runs on defaults */
+  required_config?: string | null
 }
 
 /** A strategy type the backend can run (GET /catalog). */
@@ -59,6 +61,8 @@ export interface CatalogStrategy {
 export interface Catalog {
   signals: CatalogSignal[]
   strategies: CatalogStrategy[]
+  /** Market frequency → lookback key → number of bars. Missing on backends older than this field. */
+  lookback_windows?: Record<string, Record<string, number>>
 }
 
 export type Summary = Record<string, number | null>
