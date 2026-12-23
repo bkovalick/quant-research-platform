@@ -1,6 +1,6 @@
 # Quant Research Platform
 
-A config-driven backtesting platform for systematic strategies. You define an experiment in JSON, it runs signal generation, portfolio optimization, and backtesting, then produces performance metrics, factor attribution, and Excel reports.
+A config-driven backtesting platform for systematic strategies. You define an experiment in JSON, or build it in the UI's Strategy Lab. The platform generates signals, optimizes the portfolio at each rebalance, steps a backtest through time, and reports performance, statistical diagnostics and Excel reports.
 
 ## Setup
 
@@ -8,25 +8,32 @@ A config-driven backtesting platform for systematic strategies. You define an ex
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
+cd frontend && npm install
 ```
 
-Python 3.10+. Uses numpy, pandas, scipy, scikit-learn, cvxpy, yfinance, pandas_datareader, fastapi, duckdb, openpyxl.
-PyArrow is required for the market-data Parquet cache and is installed via `requirements.txt`.
+Python 3.10 to 3.12 (the pinned numpy doesn't support 3.13). Main dependencies: numpy, pandas, scikit-learn, cvxpy, statsmodels, arch, yfinance, edgartools, fastapi, duckdb, pyarrow, openpyxl and alpaca-py.
 
 ## Running
+
+**From the UI** (backend on :8000, frontend on :5173):
+
+```bash
+cd src && uvicorn application.controller:app
+cd frontend && npm run dev
+```
+
+- Restart uvicorn after changing backend code. `--reload` does that automatically, but saving a file then kills any backtest in progress.
+- The frontend fetches the signal and strategy catalog once on page load, so refresh the page after restarting the backend.
+
+**From the command line:** pick a run in the `__main__` block of `src/run_local.py`, then from the repo root:
 
 ```bash
 python src/run_local.py
 ```
 
-Or with the UI:
+Results are saved to `backtest_results/<date>/`: `experiment_<stamp>.json` (open it from the UI's Lab under Saved Results), `experiment_<stamp>.pkl` (everything), and an Excel report.
 
-```bash
-cd src && uvicorn application.controller:app --reload   # :8000
-cd frontend && npm install && npm run dev               # :5173
-```
-
-Tests, from the repo root (`pytest.ini` puts `src` on the import path):
+**Tests**, from the repo root (`pytest.ini` puts `src` on the import path):
 
 ```bash
 python -m pytest
@@ -34,45 +41,89 @@ python -m pytest
 
 ## How it works
 
-An experiment config lists one or more strategies. For each one the runner builds market state from price data, constructs signals, assembles a rebalance problem, and steps a backtest loop forward through time. The engine advances a cursor day by day, drifts portfolio weights with realized returns, and calls the strategy on rebalance dates to get new target weights. Results go to DuckDB and optionally to an Excel report.
+An experiment lists one or more strategies that share one market data store. For each strategy, the runner builds market state from prices, builds the signals, creates a `RebalanceProblem`, and steps the backtest. The engine moves a cursor forward one bar at a time and drifts the weights with realized returns. On rebalance dates it asks the strategy for target weights, which for optimizer-based strategies means solving a mean-variance problem with cvxpy.
+
+No trades happen until the lookback window has filled, and performance metrics skip that warm-up. Strategies run in parallel worker processes (two at a time from the UI). A strategy that fails is reported and the others carry on.
 
 ```text
 src/
-├── run_local.py
-├── analytics/            PerformanceAnalyzer, diagnostics (IC, factor regression)
-├── application/          FastAPI routes, ExperimentRunner, result export, Excel report, parameter sweeps
-├── config/               experiment_*.json
+├── run_local.py           command-line runs
+├── analytics/             PerformanceAnalyzer, diagnostics (IC, factor regression), attribution
+├── application/           FastAPI routes, ExperimentRunner, result files, Excel report, parameter sweeps
+├── config/                example experiment_*.json files
 ├── domain/
-│   ├── market_state.py   MarketState: prices, returns, and the backtest cursor
-│   ├── machine_learning/ FeatureBuilder, CrossSectionalModel (Ridge), ReturnPredictor
-│   ├── optimizers/       CVXPY-based portfolio optimizer, fixed-weight optimizer
-│   ├── portfolio/        weights, returns, turnover over time
-│   ├── signals/          momentum, mean reversion, Black-Litterman, ML, vol forecast, pairs
-│   └── strategies/       turn signals into target weights
-├── infrastructure/       yfinance gateway, DuckDB persistence
-├── models/               data containers (RebalanceProblem, BacktestResult, StrategyRun)
-├── reference/            asset class and sector maps
-├── services/             factories, SignalFactory
-├── simulation/           BacktestingEngine
-└── utils/                lookback windows, rebalance step logic
+│   ├── market_state.py    prices, returns, tradable assets and the backtest cursor
+│   ├── machine_learning/  FeatureBuilder, CrossSectionalModel (ridge, gradient boosting, random forest)
+│   ├── optimizers/        mean-variance optimizers (cvxpy), fixed-weight optimizer
+│   ├── portfolio/         Portfolio (weights, returns, turnover, costs), TaxLotLedger
+│   ├── signals/           risk/return, momentum, mean reversion, moving average, vol forecast,
+│   │                      ML, Black-Litterman, pairs, VIX basis
+│   └── strategies/        turn signals into target weights
+├── infrastructure/        price, fundamentals and factor data gateways, market data cache,
+│                          S&P 500 membership, DuckDB persistence
+├── models/                configs and data containers (RebalanceProblem, StrategyRun, ...)
+├── reference/             asset class and sector maps
+├── services/              strategy, optimizer and signal factories, UI catalog
+├── simulation/            BacktestingEngine
+├── trading_engine/        live and paper order submission through Alpaca
+└── utils/                 lookback windows, rebalance steps, logging
 ```
+
+### Data
+
+- **Prices** come from yfinance or a CSV (dates in the first column, one column per ticker). Downloads are cached as Parquet in `data/market_cache/`. Set `QRP_MARKET_CACHE` to another folder to move it, or to `off` to bypass it.
+- **Fundamentals** come from SEC EDGAR filings and are cached for 30 days. The first run downloads one ticker at a time, so it is slow. Only the ML model's fundamental features use them.
+- **Point-in-time S&P 500 membership** comes from `data/S&P 500 Historical Components & Changes.csv`, so a strategy can only hold stocks that were in the index on each date.
+- **Factor returns** (Fama-French 5 plus momentum) are downloaded for the factor regression.
 
 ## Config
 
-Strategies separate what they trade from what they look at:
-
-- `investment_universe` — what the optimizer can hold
-- `exogenous_tickers` — inputs like ^VIX that feed signals but are never allocated to
+An experiment has a `market_store_config` shared by every strategy, and a list of `strategies`. In the UI, the Experiment tab edits the shared part and the Strategy Lab edits each strategy.
 
 ```json
-"market_state_config": {
-  "lookback_window_key": "1y",
-  "market_frequency": "d",
-  "cash_allocation": 0.05,
-  "investment_universe": ["AAPL", "MSFT"],
-  "exogenous_tickers": ["^VIX"]
+{
+  "market_store_config": {
+    "start_date": "2010-01-01",
+    "end_date": "2026-12-18",
+    "data_source": { "yfinance": null },
+    "fundamental_data_source": { "edgar": null },
+    "historical_sp500_tickers_path": "data/S&P 500 Historical Components & Changes.csv",
+    "benchmark": "SPY",
+    "transaction_cost": 0.003,
+    "risk_free_rate": 0.03,
+    "tickers": ["SPY", "AGG"]
+  },
+  "strategies": [{
+    "name": "ml_example",
+    "market_state_config": {
+      "lookback_window_key": "1y",
+      "market_frequency": "d",
+      "cash_allocation": 0.0,
+      "include_sp500_members": true,
+      "investment_universe": [],
+      "exogenous_tickers": ["^VIX"]
+    },
+    "signals_config": {
+      "ml_signals_config": { "signals_model": "ridge", "training_window": "2y", "horizon": "1m" }
+    },
+    "rebalance_problem": {
+      "strategy_type": "systematic_strategy",
+      "signal_source": "ml_cross_sectional",
+      "optimizer_type": "parameterized_optimizer",
+      "rebalance_frequency": "monthly",
+      "apply_tax_objective": false,
+      "constraints": { "risk_aversion": 1.0, "turnover_limit": 0.33, "max_position_size": 0.05 }
+    }
+  }]
 }
 ```
+
+- **Universe:** `investment_universe` is what the optimizer can hold. `exogenous_tickers` (such as `^VIX`) feed signals but are never held. `include_sp500_members` adds every historical index member.
+- **Lookback:** `lookback_window_key` and `market_frequency` set both the estimation window and the warm-up. The valid keys for each frequency are in `utils/lookback_windows.py`, and `GET /catalog` serves them to the UI.
+- **Signals:** `signal_source` picks the signal. Machine Learning, Black-Litterman, Pairs Trading and VIX Basis need their `signals_config` block. A run without it fails with an error rather than holding its weights.
+- **Black-Litterman:** its settings only apply when it is the `signal_source`. Add an `ml_signals_config` to use ML predictions as its views; otherwise the views come from recent returns.
+- **Turnover:** `turnover_limit` caps each rebalance, counting buys and sells. With monthly rebalancing, 0.33 allows about 200% a year of one-way turnover.
+- **Taxes:** `apply_tax_objective` goes directly under `rebalance_problem`, not under `constraints`.
 
 ## Usage
 
@@ -86,32 +137,83 @@ with open("src/config/experiment_full_suite.json") as f:
 experiment = ExperimentRunner(config).run_parallel()
 ```
 
-Per strategy that resolves to:
+Per strategy that resolves to (see `_run_strategy` in `application/experiment_runner.py`):
 
 ```python
 problem   = RebalanceProblem.from_config(rebalance_config, market_state, store_config, state_config)
-optimizer = OptimizerFactory.create_optimizer(problem.optimizer_type)
+optimizer = OptimizerFactory.create_optimizer(problem.optimizer_type, problem)
 strategy  = StrategyFactory.create_strategy(problem, optimizer)
 
-run = BacktestingEngine(portfolio, strategy, market_state, signal_factory, benchmark).run_backtest(problem)
+run = BacktestingEngine(portfolio, strategy, market_state, signal_factory, tax_lot_ledger).run_backtest(problem)
 ```
+
+## Live and paper trading
+
+`trading_engine/` submits orders to an [Alpaca](https://alpaca.markets/) account and reads its holdings. It is standalone: backtests and the UI never place orders, and nothing yet turns a strategy's target weights into orders.
+
+| Type | Meaning |
+|---|---|
+| `Order` | An instruction to buy or sell. With a `price` it is a limit order, without one a market order |
+| `Trade` | A record of an execution, with price and commission. Nothing in the engine creates these yet |
+| `Position` | The current holding in one symbol, with average cost and unrealized P&L. Negative quantity is short |
+| `TradingPortfolio` | Account cash and positions by symbol. Separate from the backtest `Portfolio` in `domain/portfolio/` |
+
+The client takes API keys as arguments, so keep them out of source control. With `src` on the import path:
+
+```python
+import os
+
+from trading_engine.trading_broker import PaperTradingBroker
+from trading_engine.trading_client import AlpacaTradingClient
+from trading_engine.trading_models import Order, OrderSide
+
+client = AlpacaTradingClient(os.environ["ALPACA_API_KEY"], os.environ["ALPACA_API_SECRET"], paper=True)
+broker = PaperTradingBroker(client)
+
+broker.execute_orders([Order(symbol="SPY", quantity=1, side=OrderSide.BUY)])
+portfolio = broker.get_portfolio()
+```
+
+- `PaperTradingBroker` needs a client with `paper=True`, and `LiveTradingBroker` one with `paper=False`. A live broker trades real money.
+- `execute_orders` sends orders one at a time and stops at the first failure. Orders already sent are not cancelled.
+- It returns Alpaca's order acknowledgements, which don't mean the orders have filled.
+- `time_in_force` defaults to `DAY`; `GTC` is also available.
+- A position with no market price reports `None` for market value and unrealized P&L.
 
 ## Metrics and diagnostics
 
-`PerformanceAnalyzer` produces annualized return, volatility, Sharpe, Sortino, Calmar, tracking error, information ratio, VaR/CVaR, drawdown stats, and turnover.
+`PerformanceAnalyzer` produces annualized return, volatility, Sharpe, Sortino, Calmar, tracking error, information ratio, VaR/CVaR, drawdown stats, turnover and trading costs. `POST /compute_summary` recomputes them for a date range, which the UI uses when you narrow the chart window.
 
-Diagnostics run alongside, depending on strategy type:
+Diagnostics are stored in `StrategyRun.monitoring_stats`. The factor regression runs for every strategy; the IC diagnostic depends on the strategy's `monitoring_type` (`long_only` or `pairs`):
 
-- `LongOnlyICDiagnostics` — Spearman IC series, IC IR, hit rate, AR(1) half-life, t-test
-- `PairsSpreadDiagnostics` — IC from entry z-score against realized spread return
-- `FactorRegressionDiagnostics` — Fama-French 5-factor regression with Newey-West standard errors, reporting alpha and factor loadings
+- `FactorRegressionDiagnostics`: Fama-French 5-factor plus momentum regression with Newey-West standard errors, reporting alpha and factor loadings
+- `LongOnlyICDiagnostics`: Spearman IC series, IC IR, hit rate, AR(1) half-life, t-test
+- `PairsSpreadDiagnostics`: IC from entry z-score against realized spread return
+
+`PerformanceAttribution` (`StrategyRun.attribution`) is wired through to the UI but doesn't compute anything yet.
 
 ## Frontend
 
-A collapsible nav rail with three destinations. The Lab is a drawer holding experiment configuration and the per-strategy editor. Results and Attribution are full-width pages.
+A collapsible nav rail on the left switches between:
 
-Results shows a strategy table, a cumulative wealth chart with benchmark overlay and a date-range slider, risk/tail/drawdown tabs, and a statistical evidence section covering performance, factor attribution, and robustness. Attribution breaks return into factor contributions and plots rolling loadings.
+- **Lab:** a drawer with two tabs. Experiment loads or merges strategy JSON files, sets dates, data sources, benchmark, costs and the risk-free rate, and runs the experiment with live progress. Strategy Lab edits each strategy, with controls built from `GET /catalog`, so new signals and strategies appear without frontend changes.
+- **Results:** strategy table, wealth chart with benchmark and date-range slider, calendar returns, return distribution, risk/tail/drawdown/trade-quality tabs, and statistical evidence (performance, factor regression, rolling alpha and IC).
+- **Attribution:** factor contributions and rolling loadings, empty until attribution is implemented.
+- **Live:** a placeholder for paper trading.
+
+Runs started from the UI stay in the browser session unless **Save results to database** is on, which writes them to DuckDB.
+
+## Known limitations
+
+- **Survivorship bias:** yfinance lacks many delisted companies, and only about half of the early-2000s S&P 500 has prices. Treat absolute returns before about 2013 as optimistic.
+- **Fundamentals start around 2009 to 2010,** when XBRL filings began. Before that, fundamental features are filled with a neutral value.
+- **Taxes:** the tax-aware optimizer penalizes realizing gains. Losses don't offset gains or carry forward, there is no wash-sale rule, and reported returns are pre-tax.
+- **Turnover cap:** forced sales of assets that become untradable (they left the index or have a gap in their price history) count toward `turnover_limit`. With a tight cap, a rebalance can become infeasible. It then logs `solver_failure_fallback` and keeps the previous weights.
+- **`optimizer_vol_constraint` is accepted but not applied.** Use `strategy_rules.vol_target` for volatility targeting.
+- **Logging:** the server writes to `src/app.log`, but backtest workers only log warnings to the uvicorn terminal.
 
 ## Conventions
 
-Models are data containers — calculations belong in builders, services, or domain classes. Imports are absolute from the `src` root, never relative. To add a strategy or signal, implement it under `domain/strategies/` or `domain/signals/` and decorate it with `@register_strategy` or `@register_signal`; the factories and the UI catalog pick it up. To add an optimizer, implement it under `domain/optimizers/` and register it in `services/optimizer_factory.py`.
+Models are data containers; calculations belong in builders, services or domain classes. Imports are absolute from the `src` root, never relative.
+
+To add a strategy or signal, implement it under `domain/strategies/` or `domain/signals/` and decorate it with `@register_strategy` or `@register_signal`. The factories and the UI catalog pick it up. A signal that can't run without its own `signals_config` block declares it with `required_config`. To add an optimizer, implement it under `domain/optimizers/` and register it in `services/optimizer_factory.py`.

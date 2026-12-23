@@ -164,8 +164,9 @@ class BacktestingEngine:
 
     @staticmethod
     def _apply_leverage(solution: RebalanceSolution, rebalance_problem: RebalanceProblem) -> RebalanceSolution:
+        """Apply leverage to the target weights if necessary."""
         leverage = getattr(rebalance_problem, "leverage", 1.0)
-        if leverage == 1.0 or solution.held:   # held weights already include the leverage
+        if leverage == 1.0 or solution.held:
             return solution
         return replace(solution, target_weights=solution.target_weights * leverage)
 
@@ -174,6 +175,7 @@ class BacktestingEngine:
         return FREQ_TO_STEPS.get(key, 1)
 
     def _build_backtest_run(self) -> BacktestRun:
+        """Build the backtest run object with portfolio and diagnostics."""
         diagnostics = self.strategy.get_diagnostics() if hasattr(self.strategy, "get_diagnostics") else {}
 
         if hasattr(self.signals_factory, "get_diagnostics"):
@@ -189,6 +191,7 @@ class BacktestingEngine:
                                  signals: dict,
                                  rebalance_problem: RebalanceProblem,
                                  tradable: Optional[pd.Series] = None) -> RebalanceContext:
+        """Build the rebalance context for the current step."""
         return RebalanceContext(
             tradable=tradable,
             cursor=cursor,

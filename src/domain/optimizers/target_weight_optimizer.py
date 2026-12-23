@@ -46,6 +46,7 @@ class TargetWeightOptimizer(BaseOptimizer):
 		objective = self._setup_objective(
 			decision_variables, 
 			rebalance_context.rebalance_problem, 
+			current_weights, 
 			active_signal, 
 			rebalance_context.tax_lot_ledger
 		)
@@ -65,7 +66,6 @@ class TargetWeightOptimizer(BaseOptimizer):
 					current_weights: pd.Series, 
 					rebalance_problem: RebalanceProblem) -> RebalanceSolution | None:
 		"""Run solvers and return fallback solution on failure, else None."""
-		# for solver in [cp.CLARABEL, cp.SCS, cp.OSQP]:
 		for solver in [cp.OSQP]:
 			try:
 				with warnings.catch_warnings():
@@ -74,12 +74,6 @@ class TargetWeightOptimizer(BaseOptimizer):
 						message="Solution may be inaccurate.*",
 						category=UserWarning,
 					)
-					# ignore_dpp: cvxpy's parametrized (DPP) compile of the 1,200-asset problem
-					# briefly commits ~17 GB on the first solve; with several workers that
-					# exhausts system memory. Re-canonicalizing each solve costs ~0.1-0.2 s.
-					# warm_start must stay False with ignore_dpp: the matrix sparsity changes from
-					# date to date, and OSQP's in-place update of its cached problem then fails
-					# ("osqp_update_data_mat ... out of bounds") yet still reports "optimal".
 					prob.solve(
 						solver=solver,
 						verbose=False,
@@ -370,9 +364,9 @@ class TargetWeightOptimizer(BaseOptimizer):
 		]
 
 	def _setup_beta_exposure_constraints(self,
-									  	decision_variables: dict,
-									  	rebalance_problem: RebalanceProblem,
-									  	beta_vector: np.ndarray = None) -> list:
+									  	 decision_variables: dict,
+									  	 rebalance_problem: RebalanceProblem,
+									  	 beta_vector: np.ndarray = None) -> list:
 		"""Setup a beta-neutral exposure cap when configured."""
 		max_beta_exposure = getattr(rebalance_problem, 'max_beta_exposure', None)
 		if max_beta_exposure is None or beta_vector is None:
@@ -481,7 +475,8 @@ class TargetWeightOptimizer(BaseOptimizer):
 
 	def _setup_objective(self, 
 					   	 decision_variables: dict, 
-					   	 rebalance_problem: RebalanceProblem, 
+					   	 rebalance_problem: RebalanceProblem,
+					     current_weights: pd.Series,
 					   	 signals: Signals = None,
 						 tax_lot_ledger: TaxLotLedger = None) -> callable:
 		"""Set objective function for the optimization problem"""
@@ -503,10 +498,11 @@ class TargetWeightOptimizer(BaseOptimizer):
 		concentration_objective = self._get_concentration_objective(risky_weights, rebalance_problem)
 		transaction_cost_penalty = self._get_transaction_cost_penalty(transaction_cost, decision_variables)
 		tax_cost_objective = self._get_tax_cost_objective(decision_variables, rebalance_problem, tax_lot_ledger)
+		turnover_penalty = cp.norm1(risky_weights - current_weights[self._risky_indices]) if getattr(rebalance_problem, 'turnover_limit') is None else 0
 
 		# Define the objective function to maximize returns minus risk, concentration, and transaction costs
 		objective = cp.Maximize(mean_vector @ risky_weights - risk_aversion * \
-						  portfolio_risk - concentration_objective - transaction_cost_penalty - tax_cost_objective)
+						  portfolio_risk - concentration_objective - transaction_cost_penalty - tax_cost_objective - turnover_penalty)
 		return objective
 
 	def _get_concentration_objective(self, 
