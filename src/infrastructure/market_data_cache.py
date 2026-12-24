@@ -24,6 +24,7 @@ import json
 import logging
 import os
 import tempfile
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable, Iterable
@@ -209,12 +210,26 @@ class MarketDataCache:
         return out
 
 
-def _atomic_write(path: Path, write: Callable[[str], None]) -> None:
+def _atomic_write(path: Path, write: Callable[[str], None], attempts: int = 5) -> None:
+    """Write to a temp file, then swap it in, so readers never see a half-written file.
+
+    On Windows the swap fails with PermissionError while another process has the target open
+    (a parallel run reading the cache, or antivirus scanning the new file). That is retried
+    briefly; if it persists the cache update is skipped, since the data is already in memory.
+    """
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     os.close(fd)
     try:
         write(tmp)
-        os.replace(tmp, path)
+        for attempt in range(attempts):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:
+                if attempt == attempts - 1:
+                    logger.warning("Cache file %s is locked by another process; not updating it this time", path.name)
+                    return
+                time.sleep(0.05 * 2 ** attempt)
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)

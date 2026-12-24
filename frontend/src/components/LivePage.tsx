@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import type { CSSProperties } from "react"
 import { button, friendlyError, tableStyles } from "../utils/ui"
 import { fetchPortfolio } from "../utils/runLive"
-import type { Portfolio, PreviewOutcome } from "../utils/runLive"
+import type { Portfolio, PreviewOutcome, RebalancePreview } from "../utils/runLive"
 import { runDeploymentWithProgress, submitOrders } from "../utils/runLive"
 import type { RunProgress } from "../utils/runExperiment"
 
@@ -35,11 +35,15 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
   const [preview, setPreview] = useState<PreviewOutcome | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [showOrders, setShowOrders] = useState(false)
+  const handledRequest = useRef<unknown>(null)
 
   // A Deploy click on Results arrives as deployRequest: start its preview once, then clear the
   // request so coming back to this page doesn't start another.
   useEffect(() => {
-    if (!deployRequest) return
+    // StrictMode runs effects twice in development: without this, one click starts two deploy jobs.
+    if (!deployRequest || handledRequest.current === deployRequest) return
+    handledRequest.current = deployRequest
     onDeployHandled()
     setError(null)
     setNotice(null)
@@ -102,6 +106,9 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
                 <span>
                   {preview.preview.orders.length} orders ready for {preview.preview.strategy_name} (prices as of {preview.preview.as_of})
                 </span>
+                <button style={button("subtle", "sm")} onClick={() => setShowOrders(v => !v)}>
+                  {showOrders ? "Hide orders" : "Show orders"}
+                </button>
                 <button style={button("subtle", "sm")} onClick={() => setPreview(null)} disabled={submitting}>
                   Cancel
                 </button>
@@ -110,9 +117,46 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
                 </button>
               </div>
             )}
+            {preview && showOrders && <OrdersPreview preview={preview.preview} />}
             {portfolio && <AccountSummary portfolio={portfolio} />}
             {portfolio && <PositionSummary portfolio={portfolio} />}
         </div>
+    </div>
+  )
+}
+
+/** The previewed orders, sells first as they will be sent, with each name's target weight. */
+function OrdersPreview({ preview }: { preview: RebalancePreview }) {
+  const { table, headerRow, leftHeader, rightHeader, row, leftCell, rightCell } = tableStyles
+  const total = (side: string) => preview.orders.filter(o => o.side === side).reduce((s, o) => s + (o.estimated_value ?? 0), 0)
+  return (
+    <div style={{ ...summaryCard, padding: 0, marginBottom: 16, maxHeight: 360, overflowY: "auto" }}>
+      <div style={{ ...cardSub, padding: "8px 10px" }}>
+        Buys {dollars(total("buy"))} · Sells {dollars(total("sell"))} · Account equity {dollars(preview.equity)}.
+        Values use the {preview.as_of} close; market orders fill at the next open.
+      </div>
+      <table style={table}>
+        <thead>
+          <tr style={headerRow}>
+            <th style={leftHeader}>Side</th>
+            <th style={leftHeader}>Symbol</th>
+            <th style={rightHeader}>Quantity</th>
+            <th style={rightHeader}>Est. value</th>
+            <th style={rightHeader}>Target weight</th>
+          </tr>
+        </thead>
+        <tbody>
+          {preview.orders.map(o => (
+            <tr key={o.symbol} style={row}>
+              <td style={{ ...leftCell, color: o.side === "buy" ? "var(--success)" : "var(--danger)" }}>{o.side.toUpperCase()}</td>
+              <td style={leftCell}>{o.symbol}</td>
+              <td style={rightCell}>{o.quantity.toFixed(4)}</td>
+              <td style={rightCell}>{o.estimated_value == null ? "-" : dollars(o.estimated_value)}</td>
+              <td style={rightCell}>{pct(preview.target_weights[o.symbol] ?? 0)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }

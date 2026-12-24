@@ -131,3 +131,37 @@ def test_info_cache_respects_max_age(cache):
     assert calls == ["AAA"]                                   # second field came from the same record
     cache.get_info(["AAA"], "marketCap", fetch_info, max_age_days=-1)
     assert calls == ["AAA", "AAA"]                            # stale -> refetched
+
+
+def test_atomic_write_retries_a_locked_target_then_succeeds(tmp_path, monkeypatch):
+    import os
+    import infrastructure.market_data_cache as cache_module
+    real_replace, calls = os.replace, []
+
+    def flaky_replace(src, dst):
+        calls.append(dst)
+        if len(calls) < 3:
+            raise PermissionError(5, "Access is denied")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(cache_module.os, "replace", flaky_replace)
+    monkeypatch.setattr(cache_module.time, "sleep", lambda s: None)
+    target = tmp_path / "AAL.json"
+    cache_module._atomic_write(target, lambda tmp: open(tmp, "w").write("new"))
+    assert target.read_text() == "new" and len(calls) == 3
+    assert [p.name for p in tmp_path.iterdir()] == ["AAL.json"]   # no temp file left behind
+
+
+def test_atomic_write_gives_up_quietly_when_the_lock_persists(tmp_path, monkeypatch):
+    import infrastructure.market_data_cache as cache_module
+
+    def locked(src, dst):
+        raise PermissionError(5, "Access is denied")
+
+    monkeypatch.setattr(cache_module.os, "replace", locked)
+    monkeypatch.setattr(cache_module.time, "sleep", lambda s: None)
+    target = tmp_path / "AAL.json"
+    target.write_text("old")
+    cache_module._atomic_write(target, lambda tmp: open(tmp, "w").write("new"))   # no exception
+    assert target.read_text() == "old"
+    assert [p.name for p in tmp_path.iterdir()] == ["AAL.json"]
