@@ -3,7 +3,7 @@ import type { CSSProperties } from "react"
 import { button, friendlyError, tableStyles } from "../utils/ui"
 import { fetchPortfolio } from "../utils/runLive"
 import type { Portfolio, Position, PreviewOutcome, RebalancePreview } from "../utils/runLive"
-import { downloadOrdersExcel, downloadPositionsExcel, runDeploymentWithProgress, submitOrders } from "../utils/runLive"
+import { downloadOrdersExcel, downloadPositionsExcel, runDeploymentWithProgress, runRebalanceWithProgress, submitOrders } from "../utils/runLive"
 import type { RunProgress } from "../utils/runExperiment"
 
 import MetricTooltip from "./MetricTooltip"
@@ -87,6 +87,20 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
     }
   }
 
+  // Rebalance now: preview a deployed strategy's orders; submitting them uses the same buttons as a deploy.
+  const rebalance = async (name: string) => {
+    if (!name) return
+    setError(null); setNotice(null); setPreview(null)
+    try {
+      setPreview(await runRebalanceWithProgress(name, setRunProgress))
+    } catch (err: any){
+      setError(friendlyError(err?.response?.data?.detail ?? err?.message ?? "Rebalance failed"))
+    } finally {
+      setRunProgress(null)
+    }
+  }
+  const busy = !!runProgress || !!preview || submitting   // one preview at a time
+
   return (
     <div style={shell}>
         <div style={livePage}>
@@ -99,8 +113,26 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
                     </button>
                 </div>
             </div>
+            {portfolio && portfolio.deployments.length > 0 && (
+              <div style={{ ...outerContainer, marginBottom: 16 }}>
+                <div style={headerBar}>
+                  <span style={headerLabel}>Deployments</span>
+                </div>
+                {portfolio.deployments.map(d => (
+                  <div key={d.name} style={deploymentRow}>
+                    <strong>{d.name}</strong>
+                    <span style={asOf}>
+                      {d.status} · since {d.inception_date ?? "-"} · last rebalance {d.last_rebalance ?? "-"} · next {d.next_rebalance ?? "-"} ({d.schedule})
+                    </span>
+                    <button style={{ ...button("primary", "sm"), marginLeft: "auto" }} disabled={busy} onClick={() => rebalance(d.name)}>
+                      Rebalance now
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
             {error && <div style={errorBox}>{error}</div>}
-            {runProgress && <div style={statusLine}>Computing deploy orders… {Math.round(runProgress.pct)}%</div>}
+            {runProgress && <div style={statusLine}>Computing orders… {Math.round(runProgress.pct)}%</div>}
             {notice && <div style={statusLine}>{notice}</div>}
             {preview && (
               <div style={{ ...statusLine, display: "flex", alignItems: "center", gap: 10 }}>
@@ -319,6 +351,7 @@ const signedDollars = (v: number) => (v > 0 ? "+" : "") + dollars(v)
 const pct = (v: number | null) => v == null ? "-" : `${(v * 100).toFixed(2)}%`
 const toneColor = (v?: number) => v == null || v === 0 ? "var(--text)" : v > 0 ? "var(--success)" : "var(--danger)"
 
+const deploymentRow: CSSProperties = { display: "flex", alignItems: "center", gap: 12, padding: "10px 16px", fontSize: 13 }
 const statusLine: CSSProperties = { fontSize: 12, color: "var(--text-muted)", marginBottom: 12 }
 const asOf: CSSProperties = { fontSize: 11, color: "var(--text-muted)" }
 const errorBox: CSSProperties = {

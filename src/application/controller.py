@@ -345,11 +345,15 @@ def deployments(strategy_config: dict = Body(...)) -> dict:
     logger.info("Started initial deployment job %s for %s strategy", job_id, len(names))
     return {"job_id": job_id}
 
-@app.post("/deployments/{preview_id}/rebalance_strategy")
-def rebalance_strategy(preview_id: str) -> dict:
-    strategy_config = _get_job(preview_id).config
-    if strategy_config is None:
-        raise HTTPException(status_code=400, detail=f"Job {preview_id} is not a rebalance job")
+@app.post("/deployments/{name}/rebalance")
+def rebalance_strategy(name: str) -> dict:
+    """Rebalance now: preview a deployed strategy's orders from its saved (frozen) config."""
+    deployment = DeploymentDataGateway().get(name)
+    if deployment is None:
+        raise HTTPException(status_code=404, detail=f"No deployment named {name}")
+    if deployment.status != "active":
+        raise HTTPException(status_code=409, detail=f"{name} is {deployment.status}: deploy and submit it first")
+    strategy_config = deployment.config
     job_id = str(uuid.uuid4())
     names = [s.get("name", f"strategy_{i}") for i, s in enumerate(strategy_config.get("strategies", []))]
     job = _Job(tracker=ProgressTracker(names), config=strategy_config)
@@ -468,7 +472,7 @@ def portfolio():
         else:
             row["target_weight"] = row["drift"] = None
     return {"cash": account.cash, "equity": equity, "as_of": datetime.now().isoformat(timespec="seconds"),
-            "deployment": deployment.name if deployment else None,
+            "deployments": [d.to_dict() for d in active],
             "positions": sorted(positions, key=lambda r: -(r["market_value"] or 0.0))}
 
 @app.get("/portfolio.xlsx")
