@@ -91,6 +91,29 @@ export async function submitOrders(jobId: string): Promise<{ id: string; symbol:
   return (await axios.post(`${API}/deployments/${jobId}/submit_orders`)).data
 }
 
+/** Save the account's current positions as an Excel file (Positions and Summary sheets). */
+export async function downloadPositionsExcel(): Promise<void> {
+  const res = await axios.get(`${API}/portfolio.xlsx`, { responseType: "blob" })
+  saveBlob(res.data, `positions_${new Date().toISOString().slice(0, 10)}.xlsx`)
+}
+
+function saveBlob(data: BlobPart, filename: string) {
+  const url = window.URL.createObjectURL(new Blob([data]))
+  const link = document.createElement("a")
+  link.href = url
+  link.setAttribute("download", filename)
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.URL.revokeObjectURL(url)
+}
+
+/** Save a finished preview's orders as an Excel file (Orders and Summary sheets). */
+export async function downloadOrdersExcel(jobId: string, preview: RebalancePreview): Promise<void> {
+  const res = await axios.get(`${API}/deployments/${jobId}/orders.xlsx`, { responseType: "blob" })
+  saveBlob(res.data, `orders_${preview.strategy_name}_${preview.as_of}.xlsx`)
+}
+
 /** Deploy: start the initial preview, report progress, resolve with the orders to review. */
 export async function runDeploymentWithProgress(
   config: unknown,

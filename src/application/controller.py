@@ -21,7 +21,7 @@ from application.experiment_runner import ExperimentRunner
 from application.progress import ProgressTracker, RunCancelled
 from application.result_export import experiment_ui_payload, save_experiment_files
 from application.excel_report import ExcelGenerator
-from application.trading_service import rebalance, build_broker, submit_orders
+from application.trading_service import rebalance, build_broker, submit_orders, save_targets, load_targets
 from analytics.performance_analyzer import PerformanceAnalyzer
 from models.experiment import Experiment
 from models.backtest_result import BacktestResult, _sanitize_dict
@@ -370,12 +370,41 @@ def submit(job_id: str) -> list[dict]:
     job.result["submitted_at"] = datetime.now().isoformat(timespec="seconds")  # set first: a second click is refused
     try:
         acks = submit_orders(job.result["orders"], build_broker("alpaca"))
+        save_targets(job.result)   # /portfolio measures drift against these
     except Exception as exc:
         logger.exception("Submitting orders for job %s failed", job_id)
         raise HTTPException(status_code=502, detail=f"The broker stopped at an order ({exc}). "
                                                     "Earlier orders were sent: check open orders before retrying.")
     return [{"id": str(getattr(a, "id", "")), "symbol": getattr(a, "symbol", None),
              "status": str(getattr(a, "status", ""))} for a in acks]
+
+@app.get("/deployments/{job_id}/orders.xlsx")
+def preview_orders_excel(job_id: str):
+    """The preview's orders as an Excel file: an Orders sheet (with target weights) and a Summary sheet."""
+    job = _get_job(job_id)
+    if job.tracker.status != "done" or job.result is None or job.config is None:
+        raise HTTPException(status_code=409, detail=f"Job {job_id} is {job.tracker.status}")
+    r = job.result
+    orders = pd.DataFrame(r["orders"], columns=["side", "symbol", "quantity", "estimated_value"])
+    orders["target_weight"] = orders["symbol"].map(r["target_weights"]).fillna(0.0)
+    summary = pd.DataFrame({"value": {
+        "strategy": r["strategy_name"], "reason": r["reason"], "prices as of": r["as_of"],
+        "computed at": r["computed_at"], "orders": len(orders),
+        "buys ($)": orders.loc[orders["side"] == "buy", "estimated_value"].sum(),
+        "sells ($)": orders.loc[orders["side"] == "sell", "estimated_value"].sum(),
+        "account equity ($)": r["equity"], "account cash ($)": r["cash"],
+        "submitted at": r.get("submitted_at") or "not submitted",
+    }})
+    buffer = BytesIO()
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        orders.to_excel(writer, sheet_name="Orders", index=False)
+        summary.to_excel(writer, sheet_name="Summary")
+    filename = f"orders_{r['strategy_name']}_{r['as_of']}.xlsx"
+    return Response(
+        content=buffer.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
 
 @app.get("/portfolio")
 def portfolio():
@@ -387,6 +416,8 @@ def portfolio():
     account = AlpacaTradingClient(key, secret, paper=True).get_portfolio()
 
     equity = account.cash + sum(p.market_value or 0.0 for p in account.positions.values())
+    targets = load_targets()
+    target_weights = targets["target_weights"] if targets else None
 
     def ratio(a, b):
         return a / b if a is not None and b else None
@@ -409,8 +440,33 @@ def portfolio():
             "todays_change_pct": (p.market_price / p.previous_close - 1
                                   if p.market_price is not None and p.previous_close else None),
             "weight": ratio(p.market_value, equity),
-            "target_weight": None,   # filled in once a deployed strategy is tied to the account
-            "drift": None,
         })
+        row = positions[-1]
+        if target_weights is not None:   # a held name the strategy no longer wants has a target of 0
+            row["target_weight"] = target_weights.get(p.symbol, 0.0)
+            row["drift"] = row["weight"] - row["target_weight"] if row["weight"] is not None else None
+        else:
+            row["target_weight"] = row["drift"] = None
     return {"cash": account.cash, "equity": equity, "as_of": datetime.now().isoformat(timespec="seconds"),
             "positions": sorted(positions, key=lambda r: -(r["market_value"] or 0.0))}
+
+@app.get("/portfolio.xlsx")
+def portfolio_excel():
+    """The account's positions as an Excel file: a Positions sheet (largest first) and a Summary sheet."""
+    account = portfolio()
+    positions = pd.DataFrame(account["positions"])
+    summary = pd.DataFrame({"value": {
+        "as of": account["as_of"], "equity ($)": account["equity"], "cash ($)": account["cash"],
+        "invested ($)": positions["market_value"].sum() if not positions.empty else 0.0,
+        "positions": len(positions),
+    }})
+    buffer = BytesIO()
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        positions.to_excel(writer, sheet_name="Positions", index=False)
+        summary.to_excel(writer, sheet_name="Summary")
+    filename = f"positions_{account['as_of'][:10]}.xlsx"
+    return Response(
+        content=buffer.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )

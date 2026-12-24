@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import type { CSSProperties } from "react"
 import { button, friendlyError, tableStyles } from "../utils/ui"
 import { fetchPortfolio } from "../utils/runLive"
-import type { Portfolio, PreviewOutcome, RebalancePreview } from "../utils/runLive"
-import { runDeploymentWithProgress, submitOrders } from "../utils/runLive"
+import type { Portfolio, Position, PreviewOutcome, RebalancePreview } from "../utils/runLive"
+import { downloadOrdersExcel, downloadPositionsExcel, runDeploymentWithProgress, submitOrders } from "../utils/runLive"
 import type { RunProgress } from "../utils/runExperiment"
 
 import MetricTooltip from "./MetricTooltip"
 
-type SortKey = "symbol" | "quantity" | "average_cost" | "last_price" | "market_value" | "cost_basis" | "total_gain" | "total_gain_percent" | "todays_gain" | "todays_change_percent" | "current_weight" | "target_weight" | "drift"
+type SortKey = Exclude<keyof Position, "symbol"> | "symbol"   // any Position field
+const PAGE_SIZE = 10
 
 const TOOLTIPS: Record<string, string> = {
   Quantity: "Shares held. Can be fractional; negative for a short position.",
@@ -109,6 +110,11 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
                 <button style={button("subtle", "sm")} onClick={() => setShowOrders(v => !v)}>
                   {showOrders ? "Hide orders" : "Show orders"}
                 </button>
+                <button style={button("subtle", "sm")}
+                  onClick={() => downloadOrdersExcel(preview.jobId, preview.preview)
+                    .catch((e: any) => setError(friendlyError(e?.message ?? "Download failed")))}>
+                  Download Excel
+                </button>
                 <button style={button("subtle", "sm")} onClick={() => setPreview(null)} disabled={submitting}>
                   Cancel
                 </button>
@@ -194,67 +200,104 @@ function AccountSummary({ portfolio }: { portfolio: Portfolio }) {
   )
 }
 
+/** One row per holding, 10 to a page, sortable by any column (largest position first by default). */
 function PositionSummary({ portfolio }: { portfolio: Portfolio }) {
-  const [sortKey, setSortKey] = useState<SortKey>("symbol")
-  const [ascending, setAscending] = useState(false)  
+  const [sortKey, setSortKey] = useState<SortKey>("market_value")
+  const [ascending, setAscending] = useState(false)
+  const [page, setPage] = useState(0)
+  const [downloading, setDownloading] = useState(false)
   const handleSort = (key: SortKey) => {
     if (sortKey === key) setAscending(!ascending)
-    else { setSortKey(key); setAscending(false) }
-  }  
-  const positions = portfolio.positions
+    else { setSortKey(key); setAscending(key === "symbol") }
+    setPage(0)
+  }
+
+  const sorted = [...portfolio.positions].sort((a, b) => {
+    const x = a[sortKey], y = b[sortKey]
+    if (x == null) return 1                // blanks last, whichever direction
+    if (y == null) return -1
+    const order = typeof x === "string" ? x.localeCompare(String(y)) : (x as number) - (y as number)
+    return ascending ? order : -order
+  })
+  const pages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE))
+  const current = Math.min(page, pages - 1)          // a refresh can shrink the list
+  const rows = sorted.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE)
+  const first = sorted.length ? current * PAGE_SIZE + 1 : 0
+
+  const columns: { label: string; k: SortKey; show: (p: Position) => string; tone?: (p: Position) => number | null }[] = [
+    { label: "Quantity",        k: "quantity",          show: p => shares(p.quantity) },
+    { label: "Last Price",      k: "last_price",        show: p => price(p.last_price) },
+    { label: "Market Value",    k: "market_value",      show: p => money(p.market_value) },
+    { label: "Current Weight",  k: "weight",            show: p => pct(p.weight) },
+    { label: "Todays Change %", k: "todays_change_pct", show: p => pct(p.todays_change_pct), tone: p => p.todays_change_pct },
+    { label: "Todays Gain $",   k: "todays_gain",       show: p => signedMoney(p.todays_gain), tone: p => p.todays_gain },
+    { label: "Total Gain",      k: "total_gain",        show: p => signedMoney(p.total_gain), tone: p => p.total_gain },
+    { label: "Total Gain %",    k: "total_gain_pct",    show: p => pct(p.total_gain_pct), tone: p => p.total_gain_pct },
+    { label: "Average Cost",    k: "average_cost",      show: p => price(p.average_cost) },
+    { label: "Cost Basis",      k: "cost_basis",        show: p => money(p.cost_basis) },
+    { label: "Target Weight",   k: "target_weight",     show: p => pct(p.target_weight) },
+    { label: "Drift",           k: "drift",             show: p => pct(p.drift), tone: p => p.drift },
+  ]
+
   return (
     <div style={outerContainer}>
       <div style={headerBar}>
-        <span style={headerLabel}>Live Positions</span>
+        <span style={headerLabel}>Positions ({sorted.length})</span>
+        <span style={pager}>
+          <button style={button("subtle", "sm")} disabled={downloading || sorted.length === 0}
+            onClick={() => { setDownloading(true); downloadPositionsExcel().catch(() => alert("Download failed")).finally(() => setDownloading(false)) }}>
+            {downloading ? "Downloading…" : "Download Excel"}
+          </button>
+        {sorted.length > PAGE_SIZE && (
+          <span style={pager}>
+            {first}–{first + rows.length - 1} of {sorted.length}
+            <button style={button("subtle", "sm")} onClick={() => setPage(current - 1)} disabled={current === 0} aria-label="Previous page">‹</button>
+            <button style={button("subtle", "sm")} onClick={() => setPage(current + 1)} disabled={current >= pages - 1} aria-label="Next page">›</button>
+          </span>
+        )}
+        </span>
       </div>
-      <div style={innerContainer}>
+      <div style={{ ...innerContainer, overflowX: "auto" }}>
         <table style={table}>
           <thead>
             <tr style={headerRow}>
-              <th style={leftHeader} onClick={() => handleSort("symbol")}>Symbol</th>
-              <SortHeader label="Symbol"          k="symbol"                sortKey={sortKey} ascending={ascending} onSort={handleSort} />
-              <SortHeader label="Quantity"        k="quantity"              sortKey={sortKey} ascending={ascending} onSort={handleSort} />
-              <SortHeader label="Average Cost"    k="average_cost"          sortKey={sortKey} ascending={ascending} onSort={handleSort} />
-              <SortHeader label="Last Price"      k="last_price"            sortKey={sortKey} ascending={ascending} onSort={handleSort} />
-              <SortHeader label="Previous Close"  k="previous_close"        sortKey={sortKey} ascending={ascending} onSort={handleSort} />
-              <SortHeader label="Market Value"    k="market_value"          sortKey={sortKey} ascending={ascending} onSort={handleSort} />
-              <SortHeader label="Cost Basis"      k="cost_basis"            sortKey={sortKey} ascending={ascending} onSort={handleSort} />
-              <SortHeader label="Total Gain"      k="total_gain"            sortKey={sortKey} ascending={ascending} onSort={handleSort} />
-              <SortHeader label="Total Gain %"    k="total_gain_percent"    sortKey={sortKey} ascending={ascending} onSort={handleSort} />
-              <SortHeader label="Todays Gain $"   k="todays_gain"           sortKey={sortKey} ascending={ascending} onSort={handleSort} />
-              <SortHeader label="Todays Change %" k="todays_change_percent" sortKey={sortKey} ascending={ascending} onSort={handleSort} />
-              <SortHeader label="Current Weight"  k="current_weight"        sortKey={sortKey} ascending={ascending} onSort={handleSort} />
-              <SortHeader label="Target Weight"   k="target_weight"         sortKey={sortKey} ascending={ascending} onSort={handleSort} />
-              <SortHeader label="Drift"           k="drift"                 sortKey={sortKey} ascending={ascending} onSort={handleSort} />
-              <th style={rightHeader}></th>
+              <th style={leftHeader} onClick={() => handleSort("symbol")}>
+                Symbol{sortKey === "symbol" && (ascending ? " ↑" : " ↓")}
+              </th>
+              {columns.map(c => (
+                <SortHeader key={c.k} label={c.label} k={c.k} sortKey={sortKey} ascending={ascending} onSort={handleSort} />
+              ))}
             </tr>
           </thead>
           <tbody>
-            {positions.map((pos: any) => (
-              <tr key={pos.symbol}>
-                <td style={leftCell}>{pos.symbol}</td>
-                <td style={rightCell}>{pos.quantity}</td>
-                <td style={rightCell}>{pos.average_cost}</td>
-                <td style={rightCell}>{pos.last_price}</td>
-                <td style={rightCell}>{pos.previous_close}</td>
-                <td style={rightCell}>{pos.market_value}</td>
-                <td style={rightCell}>{pos.cost_basis}</td>
-                <td style={rightCell}>{pos.total_gain}</td>
-                <td style={rightCell}>{pos.total_gain_percent}</td>
-                <td style={rightCell}>{pos.todays_gain}</td>
-                <td style={rightCell}>{pos.todays_change_percent}</td>
-                <td style={rightCell}>{pos.current_weight}</td>
-                <td style={rightCell}>{pos.target_weight}</td>
-                <td style={rightCell}>{pos.drift}</td>
-                <td style={rightCell}></td>
+            {rows.length === 0 && (
+              <tr><td style={{ ...tableStyles.leftCell, color: "var(--text-muted)" }} colSpan={columns.length + 1}>No positions</td></tr>
+            )}
+            {rows.map(p => (
+              <tr key={p.symbol} style={{ ...row, cursor: "default" }}>
+                <td style={{ ...tableStyles.leftCell, fontWeight: 600 }}>{p.symbol}</td>
+                {columns.map(c => {
+                  const tone = c.tone?.(p)
+                  return (
+                    <td key={c.k} style={{ ...rightCell, whiteSpace: "nowrap", ...(c.tone ? { color: toneColor(tone ?? undefined) } : {}) }}>
+                      {c.show(p)}
+                    </td>
+                  )
+                })}
               </tr>
             ))}
           </tbody>
-        </table>      
+        </table>
       </div>
     </div>
   )
 }
+
+const money = (v: number | null) => v == null ? "-" : v.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 })
+const signedMoney = (v: number | null) => v == null ? "-" : (v > 0 ? "+" : "") + money(v)
+const price = (v: number | null) => v == null ? "-" : v.toLocaleString(undefined, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const shares = (v: number) => v.toLocaleString(undefined, { maximumFractionDigits: 4 })
+const pager: CSSProperties = { display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "var(--text-muted)" }
 
 function SortHeader({ label, k, sortKey, ascending, onSort }: any) {
   const active = sortKey === k
@@ -329,4 +372,3 @@ const innerContainer: CSSProperties = { padding: "0" }
 const headerBar: CSSProperties = { background: "var(--bg)", borderBottom: "1px solid var(--border-muted)", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between" }
 const headerLabel: CSSProperties = { fontSize: 12, fontWeight: 600, color: "var(--text)", letterSpacing: "0.3px" }
 const { rightCell } = tableStyles
-const leftCell: CSSProperties = { ...tableStyles.leftCell, display: "flex", alignItems: "flex-start", gap: 6 }
