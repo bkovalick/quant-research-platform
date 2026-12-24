@@ -307,6 +307,38 @@ def ml_features():
 def catalog():
     """Get the catalog of registered signals and strategy types, and which signals each strategy accepts."""
     return build_catalog()
+   
+
+@app.get("/deployments/{id}/rebalance")
+def rebalance(deployment: False):
+    pass
+
+@app.get("/deployments")
+def deployments(body: ExperimentModel = Body(...)):
+    # Save config to strategy_configs/deployed/
+    # Sets status to pending
+    # Runs the rebalance with reason initial
+    # On the first fill records the inception date
+    experiment = Experiment(
+        experiment_id=body.experiment_id,
+        created_at=datetime.now(),
+        market_config=body.market_config,
+    )
+    for run in body.strategy_runs:
+        experiment.add_run(StrategyRun(
+            run_id=run.run_id,
+            strategy_name=run.strategy_name,
+            strategy_config=run.strategy_config,
+            metadata=run.metadata,
+            monitoring_stats=run.monitoring_stats,
+            result=BacktestResult(
+                summary=run.result.summary,
+                series=run.result.series
+            )
+        ))
+
+    # from experiment build a deployment sticker
+    # Inception Date | Last Rebal Date | Next Rebalance Date | Rebalance Schedule | Strategy Config | Hash and Git Commit |   
 
 @app.get("/portfolio")
 def portfolio():

@@ -1,5 +1,7 @@
 import { useState } from "react"
 import type { CSSProperties } from "react"
+import MetricTooltip from "./MetricTooltip"
+import { tableStyles } from "../utils/ui"
 import {
   RadarChart, Radar, PolarGrid, PolarAngleAxis,
   ResponsiveContainer, Tooltip,
@@ -41,26 +43,6 @@ const TOOLTIPS: Record<string, string> = {
   "Loss Rate": "Fraction of periods with a negative return.",
   "Average Win": "Mean return across all winning periods.",
   "Average Loss": "Mean return across all losing periods.",
-}
-
-function MetricTooltip({ label, children }: { label: string; children: React.ReactNode }) {
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
-  const tip = TOOLTIPS[label]
-  return (
-    <div style={{ position: "relative", display: "inline-block" }}
-      onMouseEnter={(e) => tip && setPos({ x: e.clientX, y: e.clientY })}
-      onMouseMove={(e) => tip && setPos({ x: e.clientX, y: e.clientY })}
-      onMouseLeave={() => setPos(null)}
-    >
-      {children}
-      {pos && tip && (
-        <div style={{ ...tooltipBox, top: pos.y + 12, left: Math.min(pos.x + 8, window.innerWidth - 250) }}>
-          <strong style={{ display: "block", marginBottom: 4, color: "var(--text)" }}>{label}</strong>
-          {tip}
-        </div>
-      )}
-    </div>
-  )
 }
 
 interface Props {
@@ -127,7 +109,7 @@ function RiskProfile({ runs }: any) {
             <th style={leftHeader}>Strategy</th>
             {metrics.map(m => (
               <th key={m.key} style={rightHeader}>
-                <MetricTooltip label={m.label}>
+                <MetricTooltip label={m.label} tip={TOOLTIPS[m.label]}>
                   <span style={tooltipLabel}>{m.label} <span style={dotStyle}>?</span></span>
                 </MetricTooltip>
               </th>
@@ -208,7 +190,7 @@ function TailRisk({ runs }: any) {
             <th style={leftHeader}>Strategy</th>
             {["VaR", "CVaR", "Skewness", "Kurtosis"].map(label => (
               <th key={label} style={rightHeader}>
-                <MetricTooltip label={label}>
+                <MetricTooltip label={label} tip={TOOLTIPS[label]}>
                   <span style={tooltipLabel}>{label} <span style={dotStyle}>?</span></span>
                 </MetricTooltip>
               </th>
@@ -275,7 +257,7 @@ function DrawdownView({ runs }: any) {
             <th style={leftHeader}>Strategy</th>
             {["Max DD", "Avg DD", "Max DD Days"].map(label => (
               <th key={label} style={rightHeader}>
-                <MetricTooltip label={label}>
+                <MetricTooltip label={label} tip={TOOLTIPS[label]}>
                   <span style={tooltipLabel}>{label} <span style={dotStyle}>?</span></span>
                 </MetricTooltip>
               </th>
@@ -348,7 +330,7 @@ function TradeQualityView({ runs }: any) {
             <th style={leftHeader}>Strategy</th>
             {["Turnover", "Win Rate", "Loss Rate", "Average Win", "Average Loss"].map(label => (
               <th key={label} style={rightHeader}>
-                <MetricTooltip label={label}>
+                <MetricTooltip label={label} tip={TOOLTIPS[label]}>
                   <span style={tooltipLabel}>{label} <span style={dotStyle}>?</span></span>
                 </MetricTooltip>
               </th>
@@ -485,13 +467,8 @@ const sectionTitleStyle: CSSProperties = {
   fontSize: 12, textTransform: "uppercase", letterSpacing: "0.6px",
   color: "var(--text-muted)", margin: "0 0 10px 0", fontWeight: 600
 }
-const table: CSSProperties = { width: "100%", borderCollapse: "collapse" }
-const headerRow: CSSProperties = { borderBottom: "1px solid var(--border-muted)" }
-const leftHeader: CSSProperties = { padding: "8px 10px", textAlign: "left", fontSize: 12, fontWeight: 600, color: "var(--text-muted)" }
-const rightHeader: CSSProperties = { padding: "8px 10px", textAlign: "right", fontSize: 12, fontWeight: 600, color: "var(--text-muted)", cursor: "default" }
-const row: CSSProperties = { borderBottom: "1px solid var(--surface-2)" }
-const leftCell: CSSProperties = { padding: "8px 10px", textAlign: "left", fontSize: 12, display: "flex", alignItems: "center", gap: 6 }
-const rightCell: CSSProperties = { padding: "8px 10px", textAlign: "right", fontSize: 12 }
+const { table, headerRow, leftHeader, rightHeader, row, rightCell } = tableStyles
+const leftCell: CSSProperties = { ...tableStyles.leftCell, display: "flex", alignItems: "center", gap: 6 }
 const rightCellRed = (v: number | null | undefined): CSSProperties => ({
   ...rightCell, color: v != null && v < 0 ? "#f85149" : "#e6edf3"
 })
@@ -504,12 +481,4 @@ const dotStyle: CSSProperties = {
   display: "inline-flex", alignItems: "center", justifyContent: "center",
   width: 12, height: 12, borderRadius: "50%", background: "var(--border)",
   color: "var(--text-muted)", fontSize: 9, fontWeight: 700, marginLeft: 3, verticalAlign: "middle"
-}
-const tooltipBox: CSSProperties = {
-  position: "fixed", top: "auto", left: "auto",
-  width: 230, background: "var(--surface)", border: "1px solid var(--border)",
-  borderRadius: "var(--radius)", padding: "10px 12px", fontSize: 12,
-  color: "var(--text-muted)", lineHeight: 1.5, zIndex: 9999,
-  boxShadow: "0 4px 16px rgba(0,0,0,0.5)", pointerEvents: "none",
-  textAlign: "left", fontWeight: 400
 }

@@ -1,10 +1,28 @@
 import { useCallback, useEffect, useState } from "react"
 import type { CSSProperties } from "react"
 import { button, friendlyError } from "../utils/ui"
-// import { formatStrategyName } from "../utils/strategyName"
 import { fetchPortfolio } from "../utils/runLive"
-import type { Portfolio, Position } from "../utils/runLive"
+import type { Portfolio } from "../utils/runLive"
 
+import MetricTooltip from "./MetricTooltip"
+
+type SortKey = "symbol" | "quantity" | "average_cost" | "last_price" | "market_value" | "cost_basis" | "total_gain" | "total_gain_percent" | "todays_gain" | "todays_change_percent" | "current_weight" | "target_weight" | "drift"
+
+const TOOLTIPS: Record<string, string> = {
+  Quantity: "Shares held. Can be fractional; negative for a short position.",
+  "Average Cost": "Average price paid per share across all buys, as reported by the broker.",
+  "Last Price": "Most recent trade price from the broker. Outside market hours this is the last close.",
+  "Previous Close": "Yesterday's closing price. The starting point for today's change.",
+  "Market Value": "Quantity × last price: what the position is worth now.",
+  "Cost Basis": "Quantity × average cost: what was paid for the shares still held.",
+  "Total Gain": "Market value − cost basis. Unrealized: nothing is taxed or locked in until shares are sold.",
+  "Total Gain %": "Total gain as a percentage of cost basis.",
+  "Todays Gain $": "Quantity × (last price − previous close). Change in the position's value since yesterday's close.",
+  "Todays Change %": "Last price ÷ previous close − 1. The stock's move today, independent of position size.",
+  "Current Weight": "Market value ÷ account equity: this position's share of the account.",
+  "Target Weight": "The weight the deployed strategy wants for this stock at its last rebalance. Empty until a strategy is deployed to this account.",
+  Drift: "Current weight − target weight. Positive means overweight. Prices move weights between rebalances; the next rebalance trades it back toward zero.",
+}
 
 // Display Header, Account Summary, Actions, Positions Table, Open Orders
 export default function LivePage() {
@@ -40,6 +58,7 @@ export default function LivePage() {
             </div>
             {error && <div style={errorBox}>{error}</div>}
             {portfolio && <AccountSummary portfolio={portfolio} />}
+            {portfolio && <PositionSummary portfolio={portfolio} />}
         </div>
     </div>
   )
@@ -59,15 +78,79 @@ function AccountSummary({ portfolio }: { portfolio: Portfolio }) {
     { label: "Unrealized gain", value: signedDollars(totalGain), tone: totalGain },
   ]
   return (
-    <div style={summaryRow}>
-      {cards.map(c => (
-        <div key={c.label} style={summaryCard}>
-          <div style={cardLabel}>{c.label}</div>
-          <div style={{ ...cardValue, color: toneColor(c.tone) }}>{c.value}</div>
-          {c.sub && <div style={cardSub}>{c.sub}</div>}
+    <div style={outerContainer}>
+      <div style={headerBar}>
+        <span style={headerLabel}>Account Summary</span>
+      </div>
+      <div style={innerContainer}>
+        <div style={summaryRow}>
+          {cards.map(c => (
+            <div key={c.label} style={summaryCard}>
+              <div style={cardLabel}>{c.label}</div>
+              <div style={{ ...cardValue, color: toneColor(c.tone) }}>{c.value}</div>
+              {c.sub && <div style={cardSub}>{c.sub}</div>}
+            </div>
+          ))}
         </div>
-      ))}
+      </div>
     </div>
+  )
+}
+
+function PositionSummary({ portfolio }: { portfolio: Portfolio }) {
+  const [sortKey, setSortKey] = useState<SortKey>("symbol")
+  const [ascending, setAscending] = useState(false)  
+  const handleSort = (key: SortKey) => {
+    if (sortKey === key) setAscending(!ascending)
+    else { setSortKey(key); setAscending(false) }
+  }  
+  const positions = portfolio.positions
+  return (
+    <div style={outerContainer}>
+      <div style={headerBar}>
+        <span style={headerLabel}>Live Positions</span>
+      </div>
+      <div style={innerContainer}>
+        <table style={table}>
+          <thead>
+            <tr style={headerRow}>
+              <th style={leftHeader} onClick={() => handleSort("symbol")}>Symbol</th>
+              <SortHeader label="Symbol"          k="symbol"                sortKey={sortKey} ascending={ascending} onSort={handleSort} />
+              <SortHeader label="Quantity"        k="quantity"              sortKey={sortKey} ascending={ascending} onSort={handleSort} />
+              <SortHeader label="Average Cost"    k="average_cost"          sortKey={sortKey} ascending={ascending} onSort={handleSort} />
+              <SortHeader label="Last Price"      k="last_price"            sortKey={sortKey} ascending={ascending} onSort={handleSort} />
+              <SortHeader label="Previous Close"  k="previous_close"        sortKey={sortKey} ascending={ascending} onSort={handleSort} />
+              <SortHeader label="Market Value"    k="market_value"          sortKey={sortKey} ascending={ascending} onSort={handleSort} />
+              <SortHeader label="Cost Basis"      k="cost_basis"            sortKey={sortKey} ascending={ascending} onSort={handleSort} />
+              <SortHeader label="Total Gain"      k="total_gain"            sortKey={sortKey} ascending={ascending} onSort={handleSort} />
+              <SortHeader label="Total Gain %"    k="total_gain_percent"    sortKey={sortKey} ascending={ascending} onSort={handleSort} />
+              <SortHeader label="Todays Gain $"   k="todays_gain"           sortKey={sortKey} ascending={ascending} onSort={handleSort} />
+              <SortHeader label="Todays Change %" k="todays_change_percent" sortKey={sortKey} ascending={ascending} onSort={handleSort} />
+              <SortHeader label="Current Weight"  k="current_weight"        sortKey={sortKey} ascending={ascending} onSort={handleSort} />
+              <SortHeader label="Target Weight"   k="target_weight"         sortKey={sortKey} ascending={ascending} onSort={handleSort} />
+              <SortHeader label="Drift"           k="drift"                 sortKey={sortKey} ascending={ascending} onSort={handleSort} />
+              <th style={rightHeader}></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>      
+      </div>
+    </div>
+  )
+}
+
+function SortHeader({ label, k, sortKey, ascending, onSort }: any) {
+  const active = sortKey === k
+  return (
+    <th style={{ ...rightHeader, color: active ? "var(--text)" : "var(--text-muted)" }} onClick={() => onSort(k)}>
+      <MetricTooltip label={label}>
+        <span>
+          {label}
+          {TOOLTIPS[label] && <span style={dotStyle}>?</span>}
+          {active && (ascending ? " ↑" : " ↓")}
+        </span>
+      </MetricTooltip>
+    </th>
   )
 }
 
@@ -107,3 +190,23 @@ const liveTitle: CSSProperties = {
 const headerControls: CSSProperties = {
   display: "flex", alignItems: "center", gap: 14,
 }
+
+const table: CSSProperties = { width: "100%", borderCollapse: "collapse" }
+const headerRow: CSSProperties = { borderBottom: "1px solid var(--border-muted)" }
+const leftHeader: CSSProperties = { padding: "8px 10px", textAlign: "left", fontSize: 12, fontWeight: 600, color: "var(--text-muted)", cursor: "pointer", userSelect: "none" }
+const rightHeader: CSSProperties = { padding: "8px 10px", textAlign: "right", fontSize: 12, fontWeight: 600, cursor: "pointer", userSelect: "none" }
+const row: CSSProperties = { borderBottom: "1px solid var(--surface-2)", cursor: "pointer" }
+const selectedRow: CSSProperties = {
+  ...row,
+  background: "rgba(56,139,253,0.10)",
+  boxShadow: "inset 2px 0 0 var(--accent)",
+}
+const dotStyle: CSSProperties = {
+  display: "inline-flex", alignItems: "center", justifyContent: "center",
+  width: 12, height: 12, borderRadius: "50%", background: "var(--border)",
+  color: "var(--text-muted)", fontSize: 9, fontWeight: 700, marginLeft: 3, verticalAlign: "middle"
+}
+const outerContainer: CSSProperties = { background: "var(--surface)", borderRadius: "var(--radius)", border: "1px solid var(--border-muted)", overflow: "hidden" }
+const innerContainer: CSSProperties = { padding: "0" }
+const headerBar: CSSProperties = { background: "var(--bg)", borderBottom: "1px solid var(--border-muted)", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between" }
+const headerLabel: CSSProperties = { fontSize: 12, fontWeight: 600, color: "var(--text)", letterSpacing: "0.3px" }

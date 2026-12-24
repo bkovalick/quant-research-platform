@@ -11,67 +11,28 @@ Configs live in strategy_configs/: deployed/ for strategies being traded, experi
 """
 import argparse
 import json
-import os
 import sys
-from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from application.experiment_runner import build_strategy_components
-from models.market_config import MarketStoreConfig
-from trading_engine.simulated_broker import SimulatedBroker
-from trading_engine.trading_orchestrator import TradingOrchestrator
+from application.trading_service import build_broker, rebalance
 from utils.logging_config import setup_logging
 
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "strategy_configs"
 
 
-def build_broker(name: str, state_path: Path, starting_cash: float):
-    if name == "sim":
-        return SimulatedBroker(state_path, starting_cash)
-    from trading_engine.trading_broker import PaperTradingBroker  # needs alpaca-py installed
-    from trading_engine.trading_client import AlpacaTradingClient
-    client = AlpacaTradingClient(os.environ["ALPACA_API_KEY"], os.environ["ALPACA_API_SECRET"], paper=True)
-    return PaperTradingBroker(client)
-
-
 def run_trading(config_path: Path, strategy_name: str | None, broker_name: str, state_path: Path,
                 starting_cash: float, dry_run: bool, whole_shares: bool = False) -> None:
     config = json.loads(config_path.read_text())
-    strategies = config["strategies"]
-    if strategy_name is None and len(strategies) == 1:
-        strategy_name = strategies[0]["name"]
-    strategy_cfg = next((s for s in strategies if s["name"] == strategy_name), None)
-    if strategy_cfg is None:
-        raise SystemExit(f"No strategy {strategy_name!r} in {config_path.name}: "
-                         f"{[s['name'] for s in config['strategies']]}")
-
-    # Same market settings as the research run, but with data through today.
-    market_store_config = MarketStoreConfig.from_dict(
-        dict(config["market_store_config"], end_date=date.today().isoformat()))
-    c = build_strategy_components(strategy_cfg, market_store_config)
     broker = build_broker(broker_name, state_path, starting_cash)
+    r = rebalance(config, broker, strategy_name=strategy_name, submit=not dry_run, whole_shares=whole_shares)
 
-    orchestrator = TradingOrchestrator(
-        market_state=c.market_state,
-        portfolio=c.portfolio,
-        strategy=c.strategy,
-        signal_factory=c.signals_factory,
-        broker=broker,
-        tax_lot_ledger=c.tax_lot_ledger,
-        fractional=not whole_shares,
-    )
-    orders = orchestrator.place_orders(c.rebalance_problem, dry_run=dry_run)
-
-    as_of = c.market_state.current_date().date()
-    prices = orchestrator.latest_prices()
-    print(f"\n{strategy_name}: {len(orders)} orders as of {as_of}" + (" (dry run, nothing sent)" if dry_run else ""))
-    for o in orders:
-        print(f"  {o.side.value:4s} {o.quantity:>10.4f} {o.symbol:6s} ~${o.quantity * prices.get(o.symbol, float('nan')):>12,.0f}")
-    account = broker.get_portfolio()
-    invested = sum(p.market_value or 0.0 for p in account.positions.values())
-    print(f"Account: cash ${account.cash:,.0f}, invested ${invested:,.0f}, {len(account.positions)} positions")
+    print(f"\n{r.strategy_name}: {len(r.orders)} orders as of {r.as_of}" + (" (dry run, nothing sent)" if dry_run else ""))
+    for o in r.orders:
+        value = f"~${o['estimated_value']:>12,.0f}" if o["estimated_value"] is not None else ""
+        print(f"  {o['side']:4s} {o['quantity']:>10.4f} {o['symbol']:6s} {value}")
+    print(f"Account: cash ${r.cash:,.0f}, equity ${r.equity:,.0f}, {r.positions} positions")
 
 
 if __name__ == "__main__":
