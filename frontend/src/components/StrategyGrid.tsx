@@ -1,9 +1,9 @@
 import { useState, useMemo } from "react"
 import type { CSSProperties } from "react"
-import type React from "react"
+import MetricTooltip from "./MetricTooltip"
 import { useEffectiveSummary } from "../utils/metricsUtils"
 import type { DateWindow } from "../utils/metricsUtils"
-import { button } from "../utils/ui"
+import { button, tableStyles } from "../utils/ui"
 import { formatStrategyName } from "../utils/strategyName"
 
 type SortKey = "strategy_name" | "return" | "volatility" | "sharpe_ratio" | "max_drawdown" | "turnover"
@@ -26,10 +26,11 @@ interface Props {
   selectedRunId?: string | null
   pinnedIds: Set<string>
   onPin: (run: any) => void
+  onDeploy?: (run: any) => void
   dateWindow: DateWindow | null
 }
 
-export default function StrategyGrid({ runs, onSelect, onRemove, onRename, selectedRunId, pinnedIds, onPin, dateWindow }: Props) {
+export default function StrategyGrid({ runs, onSelect, onRemove, onRename, selectedRunId, pinnedIds, onPin, onDeploy, dateWindow }: Props) {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draftName, setDraftName] = useState("")
 
@@ -149,6 +150,14 @@ export default function StrategyGrid({ runs, onSelect, onRemove, onRename, selec
                         onClick={(e) => { e.stopPropagation(); onRemove(run) }}
                       >✕</button>
                     )}
+                    {onDeploy && run.strategy_config && (
+                      <button
+                        style={deployBtn}
+                        onClick={(e) => { e.stopPropagation(); onDeploy(run) }}
+                      >
+                        Deploy
+                      </button>
+                    )}
                   </td>
                 </tr>
               )
@@ -164,7 +173,7 @@ function SortHeader({ label, k, sortKey, ascending, onSort }: any) {
   const active = sortKey === k
   return (
     <th style={{ ...rightHeader, color: active ? "var(--text)" : "var(--text-muted)" }} onClick={() => onSort(k)}>
-      <MetricTooltip label={label}>
+      <MetricTooltip label={label} tip={TOOLTIPS[label]}>
         <span>
           {label}
           {TOOLTIPS[label] && <span style={dotStyle}>?</span>}
@@ -172,26 +181,6 @@ function SortHeader({ label, k, sortKey, ascending, onSort }: any) {
         </span>
       </MetricTooltip>
     </th>
-  )
-}
-
-function MetricTooltip({ label, children }: { label: string; children: React.ReactNode }) {
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
-  const tip = TOOLTIPS[label]
-  return (
-    <div style={{ position: "relative", display: "inline-block" }}
-      onMouseEnter={(e) => tip && setPos({ x: e.clientX, y: e.clientY })}
-      onMouseMove={(e) => tip && setPos({ x: e.clientX, y: e.clientY })}
-      onMouseLeave={() => setPos(null)}
-    >
-      {children}
-      {pos && tip && (
-        <div style={{ ...tooltipBox, top: pos.y + 12, left: Math.min(pos.x + 8, window.innerWidth - 250) }}>
-          <strong style={{ display: "block", marginBottom: 4, color: "var(--text)" }}>{label}</strong>
-          {tip}
-        </div>
-      )}
-    </div>
   )
 }
 
@@ -211,18 +200,17 @@ const headerBar: CSSProperties = { background: "var(--bg)", borderBottom: "1px s
 const headerLabel: CSSProperties = { fontSize: 12, fontWeight: 600, color: "var(--text)", letterSpacing: "0.3px" }
 const windowIndicator: CSSProperties = { fontSize: 10, color: "var(--accent)", fontWeight: 500 }
 const innerContainer: CSSProperties = { padding: "0" }
-const table: CSSProperties = { width: "100%", borderCollapse: "collapse" }
-const headerRow: CSSProperties = { borderBottom: "1px solid var(--border-muted)" }
-const leftHeader: CSSProperties = { padding: "8px 10px", textAlign: "left", fontSize: 12, fontWeight: 600, color: "var(--text-muted)", cursor: "pointer", userSelect: "none" }
-const rightHeader: CSSProperties = { padding: "8px 10px", textAlign: "right", fontSize: 12, fontWeight: 600, cursor: "pointer", userSelect: "none" }
-const row: CSSProperties = { borderBottom: "1px solid var(--surface-2)", cursor: "pointer" }
+const { table, headerRow, rightCell } = tableStyles
+// Headers sort and rows select, so both are clickable; the name cell holds a color dot.
+const leftHeader: CSSProperties = { ...tableStyles.leftHeader, cursor: "pointer", userSelect: "none" }
+const rightHeader: CSSProperties = { ...tableStyles.rightHeader, color: undefined, cursor: "pointer", userSelect: "none" }
+const row: CSSProperties = { ...tableStyles.row, cursor: "pointer" }
 const selectedRow: CSSProperties = {
   ...row,
   background: "rgba(56,139,253,0.10)",
   boxShadow: "inset 2px 0 0 var(--accent)",
 }
-const leftCell: CSSProperties = { padding: "8px 10px", textAlign: "left", fontSize: 12, display: "flex", alignItems: "flex-start", gap: 6 }
-const rightCell: CSSProperties = { padding: "8px 10px", textAlign: "right", fontSize: 12 }
+const leftCell: CSSProperties = { ...tableStyles.leftCell, display: "flex", alignItems: "flex-start", gap: 6 }
 const rightCellGreen = (val: number | null | undefined): CSSProperties => ({
   ...rightCell, color: val != null && val > 0 ? "var(--success)" : "var(--danger)"
 })
@@ -237,14 +225,6 @@ const dotStyle: CSSProperties = {
   width: 12, height: 12, borderRadius: "50%", background: "var(--border)",
   color: "var(--text-muted)", fontSize: 9, fontWeight: 700, marginLeft: 3, verticalAlign: "middle"
 }
-const tooltipBox: CSSProperties = {
-  position: "fixed", top: "auto", left: "auto",
-  width: 230, background: "var(--surface)", border: "1px solid var(--border)",
-  borderRadius: "var(--radius)", padding: "10px 12px", fontSize: 12,
-  color: "var(--text-muted)", lineHeight: 1.5, zIndex: 9999,
-  boxShadow: "0 4px 16px rgba(0,0,0,0.5)", pointerEvents: "none",
-  textAlign: "left", fontWeight: 400
-}
 const pinBtn: CSSProperties = button("subtle", "sm", { padding: "2px 8px" })
 const unpinBtn: CSSProperties = {
   ...pinBtn, border: "1px solid var(--accent)", color: "var(--accent)"
@@ -254,6 +234,7 @@ const renameInput: CSSProperties = {
   color: "var(--text)", fontSize: 12, padding: "1px 5px", width: 190,
 }
 const removeBtn: CSSProperties = button("subtle", "sm", { padding: "2px 7px", marginLeft: 4 })
+const deployBtn: CSSProperties = button("subtle", "sm", { padding: "2px 8px", marginLeft: 4 })
 const pinnedBadge: CSSProperties = {
   fontSize: 9, color: "var(--accent)", border: "1px solid var(--accent)",
   borderRadius: "var(--radius-sm)", padding: "0 4px", marginLeft: 4

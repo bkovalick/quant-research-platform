@@ -34,13 +34,16 @@ class TradingOrchestrator:
                  tax_lot_ledger: TaxLotLedger = None,
                  min_trade_value: float = 50.0,
                  fractional: bool = True,
-                 cash_buffer: float = 0.005):
+                 cash_buffer: float = 0.005,
+                 progress_callback=None):
         self.market_state = market_state
         self.broker = broker
         self.min_trade_value = min_trade_value
         self.fractional = fractional
         self.cash_buffer = cash_buffer
-        self._engine = BacktestingEngine(portfolio, strategy, market_state, signal_factory, tax_lot_ledger)
+        self.last_target_weights: pd.Series | None = None  # set by place_orders
+        self._engine = BacktestingEngine(portfolio, strategy, market_state, signal_factory, tax_lot_ledger,
+                                         progress_callback=progress_callback)
 
     def target_weights(self, rebalance_problem: RebalanceProblem) -> pd.Series:
         """Replay the strategy through the latest date and return the weights to hold now."""
@@ -54,6 +57,7 @@ class TradingOrchestrator:
     def place_orders(self, rebalance_problem: RebalanceProblem, dry_run: bool = False) -> list[Order]:
         """Compute today's target weights, turn them into orders and (unless dry_run) send them."""
         target = self.target_weights(rebalance_problem)
+        self.last_target_weights = target
         prices = self.latest_prices()
         self.broker.update_prices(prices.dropna().to_dict())
         orders = build_orders(target, prices, self.broker.get_portfolio(), self.min_trade_value,

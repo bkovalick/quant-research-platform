@@ -64,6 +64,7 @@ class Position:
     quantity: float
     average_cost: float
     market_price: float | None = None
+    previous_close: float | None = None
 
     def __post_init__(self) -> None:
         if not self.symbol:
@@ -91,6 +92,10 @@ class Position:
             return None
         return self.quantity * (self.market_price - self.average_cost)
 
+    @property
+    def cost_basis(self) -> float:
+        return self.quantity * self.average_cost
+    
 
 @dataclass
 class TradingPortfolio:

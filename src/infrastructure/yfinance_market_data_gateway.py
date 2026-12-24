@@ -1,9 +1,12 @@
 import logging
+import threading
 import yfinance as yf
 import pandas as pd
 
 from infrastructure.market_data_cache import MarketDataCache, cache_enabled
 from infrastructure.market_data_gateway import MarketDataGateway
+
+_YF_DOWNLOAD_LOCK = threading.Lock()
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +58,7 @@ class YFinanceMarketDataGateway(MarketDataGateway):
     @staticmethod
     def _download_close(tickers: list, start_date: pd.Timestamp, end_date: pd.Timestamp) -> pd.DataFrame:
         logger.info("Downloading price data from yfinance for %s tickers (%s to %s)", len(tickers), start_date, end_date)
-        data = yf.download(list(tickers), start=start_date, end=end_date, progress=False)
+        with _YF_DOWNLOAD_LOCK:  # yf.download keeps module-level state: two threads at once corrupt each other
+            data = yf.download(list(tickers), start=start_date, end=end_date, progress=False)
         logger.debug("Downloaded yfinance data with shape %s", getattr(data, "shape", None))
         return data.xs('Close', axis=1, level=0)

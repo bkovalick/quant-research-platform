@@ -35,6 +35,18 @@ export function button(variant: Variant = "secondary", size: Size = "md", extra?
   return { ...base, ...variants[variant], ...sizes[size], ...extra }
 }
 
+/** The app's data-table styles: plain, non-interactive cells. Numbers go in right-aligned cells.
+ *  A table that sorts or selects rows spreads these and adds its own cursor or highlight. */
+export const tableStyles = {
+  table: { width: "100%", borderCollapse: "collapse" },
+  headerRow: { borderBottom: "1px solid var(--border-muted)" },
+  leftHeader: { padding: "8px 10px", textAlign: "left", fontSize: 12, fontWeight: 600, color: "var(--text-muted)" },
+  rightHeader: { padding: "8px 10px", textAlign: "right", fontSize: 12, fontWeight: 600, color: "var(--text-muted)" },
+  row: { borderBottom: "1px solid var(--surface-2)" },
+  leftCell: { padding: "8px 10px", textAlign: "left", fontSize: 12 },
+  rightCell: { padding: "8px 10px", textAlign: "right", fontSize: 12 },
+} satisfies Record<string, CSSProperties>
+
 /** Backend errors arrive as "FileNotFoundError: CSV file not found: x". Users need the
  *  message, not the Python exception class. */
 export function friendlyError(message: string): string {

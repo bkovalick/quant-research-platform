@@ -10,7 +10,7 @@ class AlpacaTradingClient:
         self.paper = paper
         self._trading_client = TradingClient(api_key, api_secret, paper=paper)
 
-    def get_account(self):
+    def get_account(self) -> dict:
         return self._trading_client.get_account()
 
     def get_portfolio(self) -> TradingPortfolio:
@@ -22,6 +22,8 @@ class AlpacaTradingClient:
                 average_cost=float(position.avg_entry_price),
                 market_price=(None if position.current_price is None
                               else float(position.current_price)),
+                previous_close=(None if getattr(position, "lastday_price", None) is None
+                                else float(position.lastday_price)),
             )
             for position in self._trading_client.get_all_positions()
         }

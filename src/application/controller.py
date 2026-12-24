@@ -21,6 +21,7 @@ from application.experiment_runner import ExperimentRunner
 from application.progress import ProgressTracker, RunCancelled
 from application.result_export import experiment_ui_payload, save_experiment_files
 from application.excel_report import ExcelGenerator
+from application.trading_service import rebalance, build_broker, submit_orders
 from analytics.performance_analyzer import PerformanceAnalyzer
 from models.experiment import Experiment
 from models.backtest_result import BacktestResult, _sanitize_dict
@@ -28,6 +29,7 @@ from models.strategy_run import StrategyRun
 from application.api_schemas import ExperimentModel, ComputeSummaryRequest
 from models.market_config import MarketStoreConfig, MarketStateConfig
 from infrastructure.strategy_results_data_gateway import ExperimentMetaDataDataGateway, save_experiment
+from infrastructure.deployment_data_gateway import DeploymentDataGateway
 from domain.machine_learning.feature_builder import ALL_FEATURES, FEATURE_GROUPS
 from services.catalog import build_catalog
 
@@ -86,11 +88,26 @@ def save_experiment_endpoint(experiment: Experiment, config: dict = Body(...)):
 class _Job:
     tracker: ProgressTracker
     result: Optional[dict] = None
+    config: Optional[dict] = None
     cancel: threading.Event = field(default_factory=threading.Event)
 
 _JOBS: "OrderedDict[str, _Job]" = OrderedDict()
 _JOBS_LOCK = threading.Lock()
 _MAX_JOBS = 3   # finished jobs kept in memory; results are also saved under backtest_results/
+
+def _run_rebalance_job(job: _Job, strategy_config: dict, broker: str, submit: bool = False, reason: str = "manual"):
+    """Execute a rebalance job for the given strategy configuration."""
+    name = strategy_config["strategies"][0].get("name", "strategy") if strategy_config.get("strategies") else "strategy"
+    try:
+        result = rebalance(strategy_config, build_broker(broker), submit=submit, reason=reason,
+                           progress=lambda pct, as_of: job.tracker(name, phase="running", pct=pct,
+                                                                   as_of=as_of.strftime("%Y-%m-%d")))
+        job.result = result.to_dict()
+        job.tracker(name, phase="done", pct=100.0)
+        job.tracker.set_status("done")
+    except Exception as exc:
+        logger.exception("Rebalance job failed")
+        job.tracker.set_status("failed", error=f"{type(exc).__name__}: {exc}")
 
 def _run_job(job: _Job, config: dict, parallel: bool, max_workers: int, persist: bool) -> None:
     """Execute an experiment job, handling parallel execution, progress tracking, and persistence."""
@@ -307,3 +324,170 @@ def ml_features():
 def catalog():
     """Get the catalog of registered signals and strategy types, and which signals each strategy accepts."""
     return build_catalog()
+
+@app.post("/deployments")
+def deployments(strategy_config: dict = Body(...)) -> dict:
+    names = [s.get("name", f"strategy_{i}") for i, s in enumerate(strategy_config.get("strategies", []))]
+    try:
+        deployment = DeploymentDataGateway().create(strategy_config)   # pending until its orders are submitted
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    logger.info("Created pending deployment %s", deployment.name)
+
+    job_id = str(uuid.uuid4())
+    job = _Job(tracker=ProgressTracker(names), config=strategy_config)
+    with _JOBS_LOCK:
+        _JOBS[job_id] = job
+        finished = [k for k, j in _JOBS.items() if j.tracker.status in ("done", "failed", "cancelled")]
+        for k in finished[: max(0, len(_JOBS) - _MAX_JOBS)]:
+            del _JOBS[k]
+    threading.Thread(target=_run_rebalance_job, args=(job, strategy_config, "alpaca", False, "initial"), daemon=True).start()
+    logger.info("Started initial deployment job %s for %s strategy", job_id, len(names))
+    return {"job_id": job_id}
+
+@app.post("/deployments/{preview_id}/rebalance_strategy")
+def rebalance_strategy(preview_id: str) -> dict:
+    strategy_config = _get_job(preview_id).config
+    if strategy_config is None:
+        raise HTTPException(status_code=400, detail=f"Job {preview_id} is not a rebalance job")
+    job_id = str(uuid.uuid4())
+    names = [s.get("name", f"strategy_{i}") for i, s in enumerate(strategy_config.get("strategies", []))]
+    job = _Job(tracker=ProgressTracker(names), config=strategy_config)
+    with _JOBS_LOCK:
+        _JOBS[job_id] = job
+        finished = [k for k, j in _JOBS.items() if j.tracker.status in ("done", "failed", "cancelled")]
+        for k in finished[: max(0, len(_JOBS) - _MAX_JOBS)]:
+            del _JOBS[k]
+    threading.Thread(target=_run_rebalance_job, args=(job, strategy_config, "alpaca", False, "manual"), daemon=True).start()
+    logger.info("Started rebalance job %s for %s strategy", job_id, len(names))
+    return {"job_id": job_id}    
+
+@app.post("/deployments/{job_id}/submit_orders")
+def submit(job_id: str) -> list[dict]:
+    """Send the orders a finished preview job computed: once, and only on the day they were computed for."""
+    job = _get_job(job_id)
+    if job.tracker.status != "done" or job.result is None or job.config is None:
+        raise HTTPException(status_code=409, detail=f"Job {job_id} is {job.tracker.status}")
+    if job.result.get("submitted_at"):
+        raise HTTPException(status_code=409, detail=f"These orders were already submitted at {job.result['submitted_at']}")
+    computed_on = datetime.fromisoformat(job.result["computed_at"]).date()
+    if computed_on != datetime.now().date():
+        raise HTTPException(status_code=409, detail=f"This preview is from {computed_on}; run a new rebalance")
+    job.result["submitted_at"] = datetime.now().isoformat(timespec="seconds")
+    name = job.config["strategies"][0]["name"]
+    gateway = DeploymentDataGateway()
+    try:
+        acks = submit_orders(job.result["orders"], build_broker("alpaca"))
+    except Exception as exc:
+        logger.exception("Submitting orders for job %s failed", job_id)
+        # Some orders may have reached the broker, so the history records the attempt as partial.
+        gateway.record_submission(name, job.result, acks=[], error=str(exc))
+        raise HTTPException(status_code=502, detail=f"The broker stopped at an order ({exc}). "
+                                                    "Earlier orders were sent: check open orders before retrying.")
+
+    acks = [{"id": str(getattr(a, "id", "")), "symbol": getattr(a, "symbol", None),
+             "status": str(getattr(a, "status", ""))} for a in acks]
+    gateway.record_submission(name, job.result, acks)
+    logger.info("Recorded submission of %s orders for %s (job %s)", len(acks), name, job_id)
+    return acks
+
+@app.get("/deployments/{job_id}/orders.xlsx")
+def preview_orders_excel(job_id: str):
+    """The preview's orders as an Excel file: an Orders sheet (with target weights) and a Summary sheet."""
+    job = _get_job(job_id)
+    if job.tracker.status != "done" or job.result is None or job.config is None:
+        raise HTTPException(status_code=409, detail=f"Job {job_id} is {job.tracker.status}")
+    r = job.result
+    orders = pd.DataFrame(r["orders"], columns=["side", "symbol", "quantity", "estimated_value"])
+    orders["target_weight"] = orders["symbol"].map(r["target_weights"]).fillna(0.0)
+    summary = pd.DataFrame({"value": {
+        "strategy": r["strategy_name"], "reason": r["reason"], "prices as of": r["as_of"],
+        "computed at": r["computed_at"], "orders": len(orders),
+        "buys ($)": orders.loc[orders["side"] == "buy", "estimated_value"].sum(),
+        "sells ($)": orders.loc[orders["side"] == "sell", "estimated_value"].sum(),
+        "account equity ($)": r["equity"], "account cash ($)": r["cash"],
+        "submitted at": r.get("submitted_at") or "not submitted",
+    }})
+    buffer = BytesIO()
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        orders.to_excel(writer, sheet_name="Orders", index=False)
+        summary.to_excel(writer, sheet_name="Summary")
+    filename = f"orders_{r['strategy_name']}_{r['as_of']}.xlsx"
+    return Response(
+        content=buffer.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+@app.get("/portfolio")
+def portfolio():
+    """The Alpaca paper account: cash, equity and one row per position (see Portfolio in runLive.ts)."""
+    key, secret = os.environ.get("ALPACA_API_KEY"), os.environ.get("ALPACA_API_SECRET")
+    if not key or not secret:
+        raise HTTPException(status_code=503, detail="Set ALPACA_API_KEY and ALPACA_API_SECRET, then restart the server")
+    from trading_engine.trading_client import AlpacaTradingClient  # alpaca is only needed here
+    account = AlpacaTradingClient(key, secret, paper=True).get_portfolio()
+
+    equity = account.cash + sum(p.market_value or 0.0 for p in account.positions.values())
+
+    # Drift is measured against the account's one active deployment (one deployment per account).
+    gateway = DeploymentDataGateway()
+    active = [d for d in gateway.list() if d.status == "active" and d.account == "alpaca-paper"]
+    if len(active) > 1:
+        logger.warning("Several active deployments in one account (%s): drift is left blank",
+                       ", ".join(d.name for d in active))
+    deployment = active[0] if len(active) == 1 else None
+    target_weights = gateway.latest_targets(deployment.name) if deployment else None
+
+    def ratio(a, b):
+        return a / b if a is not None and b else None
+
+    positions = []
+    for p in account.positions.values():
+        todays_gain = (p.quantity * (p.market_price - p.previous_close)
+                       if p.market_price is not None and p.previous_close else None)
+        positions.append({
+            "symbol": p.symbol,
+            "quantity": p.quantity,
+            "average_cost": p.average_cost,
+            "last_price": p.market_price,
+            "previous_close": p.previous_close,
+            "market_value": p.market_value,
+            "cost_basis": p.cost_basis,
+            "total_gain": p.unrealized_pnl,
+            "total_gain_pct": ratio(p.unrealized_pnl, abs(p.cost_basis)),
+            "todays_gain": todays_gain,
+            "todays_change_pct": (p.market_price / p.previous_close - 1
+                                  if p.market_price is not None and p.previous_close else None),
+            "weight": ratio(p.market_value, equity),
+        })
+        row = positions[-1]
+        if target_weights is not None:   # a held name the strategy no longer wants has a target of 0
+            row["target_weight"] = target_weights.get(p.symbol, 0.0)
+            row["drift"] = row["weight"] - row["target_weight"] if row["weight"] is not None else None
+        else:
+            row["target_weight"] = row["drift"] = None
+    return {"cash": account.cash, "equity": equity, "as_of": datetime.now().isoformat(timespec="seconds"),
+            "deployment": deployment.name if deployment else None,
+            "positions": sorted(positions, key=lambda r: -(r["market_value"] or 0.0))}
+
+@app.get("/portfolio.xlsx")
+def portfolio_excel():
+    """The account's positions as an Excel file: a Positions sheet (largest first) and a Summary sheet."""
+    account = portfolio()
+    positions = pd.DataFrame(account["positions"])
+    summary = pd.DataFrame({"value": {
+        "as of": account["as_of"], "equity ($)": account["equity"], "cash ($)": account["cash"],
+        "invested ($)": positions["market_value"].sum() if not positions.empty else 0.0,
+        "positions": len(positions),
+    }})
+    buffer = BytesIO()
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        positions.to_excel(writer, sheet_name="Positions", index=False)
+        summary.to_excel(writer, sheet_name="Summary")
+    filename = f"positions_{account['as_of'][:10]}.xlsx"
+    return Response(
+        content=buffer.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
