@@ -8,7 +8,6 @@ strategy_configs/deployed/. The strategy is replayed through today's data (which
 its target weights for today are sized against the broker account, and the difference becomes orders.
 A replay takes minutes, so call this from a background job, not inside a request.
 """
-import json
 import logging
 import os
 from dataclasses import dataclass, field
@@ -25,9 +24,6 @@ from trading_engine.trading_orchestrator import TradingOrchestrator
 from trading_engine.trading_models import Order, OrderSide
 
 logger = logging.getLogger(__name__)
-
-# The target weights of the last submitted rebalance: what /portfolio compares the account with.
-TARGETS_PATH = Path(__file__).resolve().parents[2] / "data" / "live" / "targets.json"
 
 Reason = Literal["initial", "scheduled", "manual"]
 ProgressCallback = Callable[[float, pd.Timestamp], None]
@@ -133,18 +129,6 @@ def submit_orders(orders: list, broker: TradingBroker) -> list:
     """Submit the given orders to the broker and return the results."""
     finalized_orders = [ Order(o["symbol"], o["quantity"], OrderSide(o["side"])) for o in orders ]
     return broker.execute_orders(finalized_orders)
-
-def save_targets(result: dict, path: Path = TARGETS_PATH) -> None:
-    """Record a submitted rebalance's targets (RebalanceResult.to_dict() plus submitted_at)."""
-    keep = ("strategy_name", "reason", "as_of", "computed_at", "submitted_at", "target_weights")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({k: result.get(k) for k in keep}, indent=2))
-
-
-def load_targets(path: Path = TARGETS_PATH) -> Optional[dict]:
-    """The last submitted rebalance's targets, or None before anything has been submitted."""
-    return json.loads(path.read_text()) if path.exists() else None
-
 
 def _value(quantity: float, price) -> Optional[float]:
     return None if price is None or pd.isna(price) else round(float(quantity * price), 2)

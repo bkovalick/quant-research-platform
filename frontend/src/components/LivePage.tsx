@@ -357,11 +357,6 @@ const headerRow: CSSProperties = { borderBottom: "1px solid var(--border-muted)"
 const leftHeader: CSSProperties = { padding: "8px 10px", textAlign: "left", fontSize: 12, fontWeight: 600, color: "var(--text-muted)", cursor: "pointer", userSelect: "none" }
 const rightHeader: CSSProperties = { padding: "8px 10px", textAlign: "right", fontSize: 12, fontWeight: 600, cursor: "pointer", userSelect: "none" }
 const row: CSSProperties = { borderBottom: "1px solid var(--surface-2)", cursor: "pointer" }
-const selectedRow: CSSProperties = {
-  ...row,
-  background: "rgba(56,139,253,0.10)",
-  boxShadow: "inset 2px 0 0 var(--accent)",
-}
 const dotStyle: CSSProperties = {
   display: "inline-flex", alignItems: "center", justifyContent: "center",
   width: 12, height: 12, borderRadius: "50%", background: "var(--border)",

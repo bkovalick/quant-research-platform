@@ -21,7 +21,7 @@ from application.experiment_runner import ExperimentRunner
 from application.progress import ProgressTracker, RunCancelled
 from application.result_export import experiment_ui_payload, save_experiment_files
 from application.excel_report import ExcelGenerator
-from application.trading_service import rebalance, build_broker, submit_orders, save_targets, load_targets
+from application.trading_service import rebalance, build_broker, submit_orders
 from analytics.performance_analyzer import PerformanceAnalyzer
 from models.experiment import Experiment
 from models.backtest_result import BacktestResult, _sanitize_dict
@@ -29,6 +29,7 @@ from models.strategy_run import StrategyRun
 from application.api_schemas import ExperimentModel, ComputeSummaryRequest
 from models.market_config import MarketStoreConfig, MarketStateConfig
 from infrastructure.strategy_results_data_gateway import ExperimentMetaDataDataGateway, save_experiment
+from infrastructure.deployment_data_gateway import DeploymentDataGateway
 from domain.machine_learning.feature_builder import ALL_FEATURES, FEATURE_GROUPS
 from services.catalog import build_catalog
 
@@ -327,7 +328,13 @@ def catalog():
 @app.post("/deployments")
 def deployments(strategy_config: dict = Body(...)) -> dict:
     names = [s.get("name", f"strategy_{i}") for i, s in enumerate(strategy_config.get("strategies", []))]
-    job_id = str(uuid.uuid4())    
+    try:
+        deployment = DeploymentDataGateway().create(strategy_config)   # pending until its orders are submitted
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    logger.info("Created pending deployment %s", deployment.name)
+
+    job_id = str(uuid.uuid4())
     job = _Job(tracker=ProgressTracker(names), config=strategy_config)
     with _JOBS_LOCK:
         _JOBS[job_id] = job
@@ -345,7 +352,6 @@ def rebalance_strategy(preview_id: str) -> dict:
         raise HTTPException(status_code=400, detail=f"Job {preview_id} is not a rebalance job")
     job_id = str(uuid.uuid4())
     names = [s.get("name", f"strategy_{i}") for i, s in enumerate(strategy_config.get("strategies", []))]
-    # A new job: reusing the old one would leave its status "done" with the old orders while this runs.
     job = _Job(tracker=ProgressTracker(names), config=strategy_config)
     with _JOBS_LOCK:
         _JOBS[job_id] = job
@@ -367,16 +373,23 @@ def submit(job_id: str) -> list[dict]:
     computed_on = datetime.fromisoformat(job.result["computed_at"]).date()
     if computed_on != datetime.now().date():
         raise HTTPException(status_code=409, detail=f"This preview is from {computed_on}; run a new rebalance")
-    job.result["submitted_at"] = datetime.now().isoformat(timespec="seconds")  # set first: a second click is refused
+    job.result["submitted_at"] = datetime.now().isoformat(timespec="seconds")
+    name = job.config["strategies"][0]["name"]
+    gateway = DeploymentDataGateway()
     try:
         acks = submit_orders(job.result["orders"], build_broker("alpaca"))
-        save_targets(job.result)   # /portfolio measures drift against these
     except Exception as exc:
         logger.exception("Submitting orders for job %s failed", job_id)
+        # Some orders may have reached the broker, so the history records the attempt as partial.
+        gateway.record_submission(name, job.result, acks=[], error=str(exc))
         raise HTTPException(status_code=502, detail=f"The broker stopped at an order ({exc}). "
                                                     "Earlier orders were sent: check open orders before retrying.")
-    return [{"id": str(getattr(a, "id", "")), "symbol": getattr(a, "symbol", None),
+
+    acks = [{"id": str(getattr(a, "id", "")), "symbol": getattr(a, "symbol", None),
              "status": str(getattr(a, "status", ""))} for a in acks]
+    gateway.record_submission(name, job.result, acks)
+    logger.info("Recorded submission of %s orders for %s (job %s)", len(acks), name, job_id)
+    return acks
 
 @app.get("/deployments/{job_id}/orders.xlsx")
 def preview_orders_excel(job_id: str):
@@ -416,8 +429,15 @@ def portfolio():
     account = AlpacaTradingClient(key, secret, paper=True).get_portfolio()
 
     equity = account.cash + sum(p.market_value or 0.0 for p in account.positions.values())
-    targets = load_targets()
-    target_weights = targets["target_weights"] if targets else None
+
+    # Drift is measured against the account's one active deployment (one deployment per account).
+    gateway = DeploymentDataGateway()
+    active = [d for d in gateway.list() if d.status == "active" and d.account == "alpaca-paper"]
+    if len(active) > 1:
+        logger.warning("Several active deployments in one account (%s): drift is left blank",
+                       ", ".join(d.name for d in active))
+    deployment = active[0] if len(active) == 1 else None
+    target_weights = gateway.latest_targets(deployment.name) if deployment else None
 
     def ratio(a, b):
         return a / b if a is not None and b else None
@@ -448,6 +468,7 @@ def portfolio():
         else:
             row["target_weight"] = row["drift"] = None
     return {"cash": account.cash, "equity": equity, "as_of": datetime.now().isoformat(timespec="seconds"),
+            "deployment": deployment.name if deployment else None,
             "positions": sorted(positions, key=lambda r: -(r["market_value"] or 0.0))}
 
 @app.get("/portfolio.xlsx")
