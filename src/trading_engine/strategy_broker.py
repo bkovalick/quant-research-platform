@@ -36,6 +36,7 @@ class StrategyBroker(TradingBroker):
 
     def execute_orders(self, orders: list[Order]) -> list:
         """Send the orders one at a time, saving each before the next, so a failure partway loses none."""
+        self._store.starting_cash(self._deployment)   # raises for an unknown deployment, before anything is sent
         self._update_fills()
         still_open = self._store.open_orders(self._deployment)
         if still_open:

@@ -131,3 +131,9 @@ def test_holdings_survive_a_restart(api, store, tmp_path):
 def test_unknown_deployment_is_an_error(api, store):
     with pytest.raises(ValueError, match="No deployment named three"):
         _broker(api, store, "three").get_portfolio()
+
+
+def test_unknown_deployment_sends_nothing(api, store):
+    with pytest.raises(ValueError, match="No deployment named three"):
+        _broker(api, store, "three").execute_orders([Order("AAPL", 10, OrderSide.BUY)])
+    assert api.orders == {}
