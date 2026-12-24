@@ -29,6 +29,9 @@ class AlpacaTradingClient:
         }
         return TradingPortfolio(cash=float(account.cash), positions=positions)
 
+    def get_order(self, order_id: str):
+        return self._trading_client.get_order_by_id(order_id)
+
     def submit_order(self, order: Order):
         """Submit a limit order if `order.price` is set, otherwise a market order."""
         params = {

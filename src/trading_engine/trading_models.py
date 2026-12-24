@@ -101,3 +101,19 @@ class Position:
 class TradingPortfolio:
     cash: float
     positions: dict[str, Position] = field(default_factory=dict)
+
+    def apply_fill(self, symbol: str, signed_qty: float, price: float) -> None:
+        """Move cash and shares for one trade; signed_qty is negative for a sell."""
+        self.cash -= signed_qty * price
+        position = self.positions.get(symbol)
+        if position is None:
+            self.positions[symbol] = Position(symbol, signed_qty, price, price)
+            return
+        new_qty = position.quantity + signed_qty
+        if abs(new_qty) < 1e-9:
+            del self.positions[symbol]
+            return
+        if signed_qty * position.quantity > 0:  # adding to the position: average the cost
+            position.average_cost = (position.average_cost * position.quantity + price * signed_qty) / new_qty
+        position.quantity = new_qty
+        position.market_price = price
