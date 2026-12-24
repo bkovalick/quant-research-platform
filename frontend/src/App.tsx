@@ -157,13 +157,7 @@ export default function App() {
             />
           )}
           {page === "live" && (
-            <LivePage
-              // runs={runs}
-              // selectedRun={selectedRun}
-              // onSelectRun={setSelectedRun}
-              // pinnedIds={pinnedIds}
-              // onPin={togglePin}
-            />
+            <LivePage/>
           )}
         </ErrorBoundary>
       </main>

@@ -11,7 +11,7 @@ A replay takes minutes, so call this from a background job, not inside a request
 import logging
 import os
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Callable, Literal, Optional
 
@@ -21,6 +21,7 @@ from application.experiment_runner import build_strategy_components
 from models.market_config import MarketStoreConfig
 from trading_engine.trading_broker import TradingBroker
 from trading_engine.trading_orchestrator import TradingOrchestrator
+from trading_engine.trading_models import Order, OrderSide
 
 logger = logging.getLogger(__name__)
 
@@ -33,16 +34,18 @@ class RebalanceResult:
     """What one rebalance decided and did; to_dict() is JSON-ready for an API response or a record file."""
     strategy_name: str
     reason: str
-    as_of: date                          # the market date the targets were computed on
+    as_of: date                          # the market date the targets were computed on (last close)
     submitted: bool                      # False for a preview: the orders were not sent
     target_weights: dict[str, float]     # non-zero targets only
     orders: list[dict] = field(default_factory=list)   # symbol, side, quantity, estimated_value
     cash: float = 0.0                    # the account after the rebalance (before fills, if just submitted)
     equity: float = 0.0
     positions: int = 0
+    computed_at: datetime = field(default_factory=datetime.now)  # when this ran: a preview is only good that day
 
     def to_dict(self) -> dict:
-        return {**self.__dict__, "as_of": self.as_of.isoformat()}
+        return {**self.__dict__, "as_of": self.as_of.isoformat(),
+                "computed_at": self.computed_at.isoformat(timespec="seconds")}
 
 
 def build_broker(name: Literal["alpaca", "sim"] = "alpaca",
@@ -122,6 +125,10 @@ def rebalance(config: dict,
                 result.strategy_name, reason, len(orders), result.as_of, result.submitted)
     return result
 
+def submit_orders(orders: list, broker: TradingBroker) -> list:
+    """Submit the given orders to the broker and return the results."""
+    finalized_orders = [ Order(o["symbol"], o["quantity"], OrderSide(o["side"])) for o in orders ]
+    return broker.execute_orders(finalized_orders)
 
 def _value(quantity: float, price) -> Optional[float]:
     return None if price is None or pd.isna(price) else round(float(quantity * price), 2)

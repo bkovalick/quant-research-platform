@@ -63,3 +63,8 @@ def test_alpaca_broker_needs_keys(monkeypatch):
     monkeypatch.delenv("ALPACA_API_KEY", raising=False)
     with pytest.raises(RuntimeError, match="ALPACA_API_KEY"):
         service.build_broker("alpaca")
+
+
+def test_result_records_when_it_was_computed(fake_replay, tmp_path):
+    r = service.rebalance(CONFIG, SimulatedBroker(tmp_path / "acct.json"))
+    assert "computed_at" in r.to_dict()

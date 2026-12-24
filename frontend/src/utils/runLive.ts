@@ -53,3 +53,15 @@ export interface Portfolio {
 export async function fetchPortfolio(): Promise<Portfolio> {
   return (await axios.get<Portfolio>(`${API}/portfolio`)).data
 }
+
+export async function deployStrategy(strategyConfig: any): Promise<any> {
+  return (await axios.post(`${API}/deployments`, strategyConfig)).data
+}
+
+export async function rebalanceStrategy(jobId: string): Promise<any> {
+  return (await axios.post(`${API}/deployments/${jobId}/rebalance_strategy`)).data
+}
+
+export async function submitOrders(id: string): Promise<any> {
+  return (await axios.post(`${API}/deployments/${id}/submit_orders`)).data
+}
