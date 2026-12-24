@@ -43,12 +43,26 @@ export interface Position {
   drift: number | null                // weight - target_weight
 }
 
+export interface Deployment {
+  name: string                        // the strategy's name: the deployment's id
+  account: string
+  status: "pending" | "active" | "paused"
+  schedule: string
+  created_at: string
+  inception_date: string | null       // null until its first orders are submitted
+  last_rebalance: string | null
+  next_rebalance: string | null
+  config_hash: string | null
+  git_commit: string | null
+}
+
 /** The broker account: cash plus positions. */
 export interface Portfolio {
   cash: number
   equity: number                      // cash + sum of market values
   positions: Position[]
   as_of: string                       // ISO timestamp of the broker snapshot
+  deployments: Deployment[]
 }
 
 export async function fetchPortfolio(): Promise<Portfolio> {
@@ -82,8 +96,8 @@ export async function deployStrategy(config: unknown): Promise<{ job_id: string 
 }
 
 /** Start a new preview from an earlier rebalance job's strategy; returns the new job's id. */
-export async function rebalanceStrategy(jobId: string): Promise<{ job_id: string }> {
-  return (await axios.post(`${API}/deployments/${jobId}/rebalance_strategy`)).data
+export async function rebalanceStrategy(name: string): Promise<{ job_id: string }> {
+  return (await axios.post(`${API}/deployments/${encodeURIComponent(name)}/rebalance`)).data
 }
 
 /** Send a finished preview's orders. Errors carry the reason in error.response.data.detail. */
@@ -125,10 +139,10 @@ export async function runDeploymentWithProgress(
 
 /** Rebalance now: start a new preview job (a new id) and wait for it like a deploy. */
 export async function runRebalanceWithProgress(
-  previousJobId: string,
+  deploymentName: string,
   onProgress: (p: RunProgress) => void,
 ): Promise<PreviewOutcome> {
-  const { job_id } = await rebalanceStrategy(previousJobId)
+  const { job_id } = await rebalanceStrategy(deploymentName)
   return { jobId: job_id, preview: await waitForPreview(job_id, onProgress) }
 }
 

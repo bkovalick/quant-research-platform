@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import type { CSSProperties } from "react"
 import { button, friendlyError, tableStyles } from "../utils/ui"
 import { fetchPortfolio } from "../utils/runLive"
-import type { Portfolio, Position, PreviewOutcome, RebalancePreview } from "../utils/runLive"
-import { downloadOrdersExcel, downloadPositionsExcel, runDeploymentWithProgress, submitOrders } from "../utils/runLive"
+import type { Deployment, Portfolio, Position, PreviewOutcome, RebalancePreview } from "../utils/runLive"
+import { downloadOrdersExcel, downloadPositionsExcel, runDeploymentWithProgress, runRebalanceWithProgress, submitOrders } from "../utils/runLive"
 import type { RunProgress } from "../utils/runExperiment"
 
 import MetricTooltip from "./MetricTooltip"
@@ -87,6 +87,20 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
     }
   }
 
+  // Rebalance now: preview a deployed strategy's orders; submitting them uses the same buttons as a deploy.
+  const rebalance = async (name: string) => {
+    if (!name) return
+    setError(null); setNotice(null); setPreview(null)
+    try {
+      setPreview(await runRebalanceWithProgress(name, setRunProgress))
+    } catch (err: any){
+      setError(friendlyError(err?.response?.data?.detail ?? err?.message ?? "Rebalance failed"))
+    } finally {
+      setRunProgress(null)
+    }
+  }
+  const busy = !!runProgress || !!preview || submitting   // one preview at a time
+
   return (
     <div style={shell}>
         <div style={livePage}>
@@ -99,8 +113,11 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
                     </button>
                 </div>
             </div>
+            {portfolio && portfolio.deployments.length > 0 && (
+              <DeploymentsTable deployments={portfolio.deployments} busy={busy} onRebalance={rebalance} />
+            )}
             {error && <div style={errorBox}>{error}</div>}
-            {runProgress && <div style={statusLine}>Computing deploy orders… {Math.round(runProgress.pct)}%</div>}
+            {runProgress && <div style={statusLine}>Computing orders… {Math.round(runProgress.pct)}%</div>}
             {notice && <div style={statusLine}>{notice}</div>}
             {preview && (
               <div style={{ ...statusLine, display: "flex", alignItems: "center", gap: 10 }}>
@@ -168,6 +185,64 @@ function OrdersPreview({ preview }: { preview: RebalancePreview }) {
 }
 
 /** Account totals across the top of the Live page: one card per figure. */
+/** One row per deployment in this account, with its schedule and a Rebalance now button. */
+function DeploymentsTable({ deployments, busy, onRebalance }: {
+  deployments: Deployment[]; busy: boolean; onRebalance: (name: string) => void
+}) {
+  const { table, headerRow, leftHeader, rightHeader, leftCell } = tableStyles
+  return (
+    <div style={{ ...outerContainer, marginBottom: 16 }}>
+      <div style={headerBar}>
+        <span style={headerLabel}>Deployments ({deployments.length})</span>
+      </div>
+      <table style={table}>
+        <thead>
+          <tr style={headerRow}>
+            {["Name", "Status", "Since", "Last rebalance", "Next rebalance", "Schedule"].map(h => <th key={h} style={leftHeader}>{h}</th>)}
+            <th style={rightHeader}></th>
+          </tr>
+        </thead>
+        <tbody>
+          {deployments.map(d => {
+            const days = daysUntil(d.next_rebalance)
+            return (
+              <tr key={d.name} style={{ ...row, cursor: "default" }}>
+                <td style={{ ...leftCell, fontWeight: 600 }} title={`account ${d.account} · config ${d.config_hash ?? "-"} · commit ${d.git_commit ?? "-"}`}>{d.name}</td>
+                <td style={leftCell}><span style={statusBadge(d.status)}>{d.status}</span></td>
+                <td style={leftCell}>{d.inception_date ?? "-"}</td>
+                <td style={leftCell}>{d.last_rebalance ?? "-"}</td>
+                <td style={{ ...leftCell, ...(days != null && days <= 0 ? { color: "var(--warning)", fontWeight: 600 } : {}) }}>
+                  {d.next_rebalance ?? "-"}
+                  {days != null && <span style={asOf}> · {days < 0 ? `${-days}d overdue` : days === 0 ? "due today" : `in ${days}d`}</span>}
+                </td>
+                <td style={leftCell}>{d.schedule}</td>
+                <td style={rightCell}>
+                  <button style={button("primary", "sm")} disabled={busy || d.status !== "active"} onClick={() => onRebalance(d.name)}>
+                    Rebalance now
+                  </button>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** Whole days from today to an ISO date (negative once it has passed), or null. */
+const daysUntil = (iso: string | null) => {
+  if (!iso) return null
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  return Math.round((new Date(`${iso}T00:00:00`).getTime() - today.getTime()) / 86_400_000)
+}
+
+const statusBadge = (status: Deployment["status"]): CSSProperties => ({
+  fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 10,
+  color: status === "active" ? "var(--success)" : status === "pending" ? "var(--warning)" : "var(--text-muted)",
+  border: "1px solid currentColor",
+})
+
 function AccountSummary({ portfolio }: { portfolio: Portfolio }) {
   const invested = portfolio.positions.reduce((sum, p) => sum + (p.market_value ?? 0), 0)
   const todaysGain = portfolio.positions.reduce((sum, p) => sum + (p.todays_gain ?? 0), 0)
