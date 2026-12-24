@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import type { CSSProperties } from "react"
 import { button, friendlyError, tableStyles } from "../utils/ui"
 import { fetchPortfolio } from "../utils/runLive"
-import type { Portfolio, Position, PreviewOutcome, RebalancePreview } from "../utils/runLive"
+import type { Deployment, Portfolio, Position, PreviewOutcome, RebalancePreview } from "../utils/runLive"
 import { downloadOrdersExcel, downloadPositionsExcel, runDeploymentWithProgress, runRebalanceWithProgress, submitOrders } from "../utils/runLive"
 import type { RunProgress } from "../utils/runExperiment"
 
@@ -114,22 +114,7 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
                 </div>
             </div>
             {portfolio && portfolio.deployments.length > 0 && (
-              <div style={{ ...outerContainer, marginBottom: 16 }}>
-                <div style={headerBar}>
-                  <span style={headerLabel}>Deployments</span>
-                </div>
-                {portfolio.deployments.map(d => (
-                  <div key={d.name} style={deploymentRow}>
-                    <strong>{d.name}</strong>
-                    <span style={asOf}>
-                      {d.status} · since {d.inception_date ?? "-"} · last rebalance {d.last_rebalance ?? "-"} · next {d.next_rebalance ?? "-"} ({d.schedule})
-                    </span>
-                    <button style={{ ...button("primary", "sm"), marginLeft: "auto" }} disabled={busy} onClick={() => rebalance(d.name)}>
-                      Rebalance now
-                    </button>
-                  </div>
-                ))}
-              </div>
+              <DeploymentsTable deployments={portfolio.deployments} busy={busy} onRebalance={rebalance} />
             )}
             {error && <div style={errorBox}>{error}</div>}
             {runProgress && <div style={statusLine}>Computing orders… {Math.round(runProgress.pct)}%</div>}
@@ -200,6 +185,64 @@ function OrdersPreview({ preview }: { preview: RebalancePreview }) {
 }
 
 /** Account totals across the top of the Live page: one card per figure. */
+/** One row per deployment in this account, with its schedule and a Rebalance now button. */
+function DeploymentsTable({ deployments, busy, onRebalance }: {
+  deployments: Deployment[]; busy: boolean; onRebalance: (name: string) => void
+}) {
+  const { table, headerRow, leftHeader, rightHeader, leftCell } = tableStyles
+  return (
+    <div style={{ ...outerContainer, marginBottom: 16 }}>
+      <div style={headerBar}>
+        <span style={headerLabel}>Deployments ({deployments.length})</span>
+      </div>
+      <table style={table}>
+        <thead>
+          <tr style={headerRow}>
+            {["Name", "Status", "Since", "Last rebalance", "Next rebalance", "Schedule"].map(h => <th key={h} style={leftHeader}>{h}</th>)}
+            <th style={rightHeader}></th>
+          </tr>
+        </thead>
+        <tbody>
+          {deployments.map(d => {
+            const days = daysUntil(d.next_rebalance)
+            return (
+              <tr key={d.name} style={{ ...row, cursor: "default" }}>
+                <td style={{ ...leftCell, fontWeight: 600 }} title={`account ${d.account} · config ${d.config_hash ?? "-"} · commit ${d.git_commit ?? "-"}`}>{d.name}</td>
+                <td style={leftCell}><span style={statusBadge(d.status)}>{d.status}</span></td>
+                <td style={leftCell}>{d.inception_date ?? "-"}</td>
+                <td style={leftCell}>{d.last_rebalance ?? "-"}</td>
+                <td style={{ ...leftCell, ...(days != null && days <= 0 ? { color: "var(--warning)", fontWeight: 600 } : {}) }}>
+                  {d.next_rebalance ?? "-"}
+                  {days != null && <span style={asOf}> · {days < 0 ? `${-days}d overdue` : days === 0 ? "due today" : `in ${days}d`}</span>}
+                </td>
+                <td style={leftCell}>{d.schedule}</td>
+                <td style={rightCell}>
+                  <button style={button("primary", "sm")} disabled={busy || d.status !== "active"} onClick={() => onRebalance(d.name)}>
+                    Rebalance now
+                  </button>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** Whole days from today to an ISO date (negative once it has passed), or null. */
+const daysUntil = (iso: string | null) => {
+  if (!iso) return null
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  return Math.round((new Date(`${iso}T00:00:00`).getTime() - today.getTime()) / 86_400_000)
+}
+
+const statusBadge = (status: Deployment["status"]): CSSProperties => ({
+  fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 10,
+  color: status === "active" ? "var(--success)" : status === "pending" ? "var(--warning)" : "var(--text-muted)",
+  border: "1px solid currentColor",
+})
+
 function AccountSummary({ portfolio }: { portfolio: Portfolio }) {
   const invested = portfolio.positions.reduce((sum, p) => sum + (p.market_value ?? 0), 0)
   const todaysGain = portfolio.positions.reduce((sum, p) => sum + (p.todays_gain ?? 0), 0)
@@ -351,7 +394,6 @@ const signedDollars = (v: number) => (v > 0 ? "+" : "") + dollars(v)
 const pct = (v: number | null) => v == null ? "-" : `${(v * 100).toFixed(2)}%`
 const toneColor = (v?: number) => v == null || v === 0 ? "var(--text)" : v > 0 ? "var(--success)" : "var(--danger)"
 
-const deploymentRow: CSSProperties = { display: "flex", alignItems: "center", gap: 12, padding: "10px 16px", fontSize: 13 }
 const statusLine: CSSProperties = { fontSize: 12, color: "var(--text-muted)", marginBottom: 12 }
 const asOf: CSSProperties = { fontSize: 11, color: "var(--text-muted)" }
 const errorBox: CSSProperties = {
