@@ -18,7 +18,6 @@ import type { DateWindow } from "./utils/metricsUtils"
 import { button } from "./utils/ui"
 import { formatStrategyName } from "./utils/strategyName"
 
-/** The fields App relies on; the rest of a strategy run passes through untouched. */
 interface Run { run_id: string; strategy_name: string; [key: string]: unknown }
 
 export default function App() {
@@ -44,14 +43,7 @@ export default function App() {
   }, [experimentRuns, pinnedRuns])
   const pinnedIds = new Set(pinnedRuns.map(r => r.run_id))
   const pinnedNames = new Set(pinnedRuns.map(r => r.strategy_name))
-
-  // When a suite finishes (a new experiment arrives), close the Lab and show Results.
-  // Keyed on the experiment, not the run count: re-running the same number of
-  // strategies must still replace the selected run with the fresh one.
   useEffect(() => {
-    // A pinned run whose name reappears in the new experiment has been superseded
-    // (in practice only the benchmark, which is rebuilt every run): drop the pin
-    // rather than show two rows with the same name.
     const newNames = new Set(experimentRuns.map(r => r.strategy_name))
     setPinnedRuns(prev => prev.filter(r =>
       experimentRunIds.has(r.run_id) || !newNames.has(r.strategy_name)))
@@ -63,12 +55,16 @@ export default function App() {
         setSelectedRun(runs[0])
       }
     }
-  }, [experiment])   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [experiment])
 
   const togglePin = (run: Run) => {
     setPinnedRuns(prev => prev.some(r => r.run_id === run.run_id)
       ? prev.filter(r => r.run_id !== run.run_id)
       : [...prev, run])
+  }
+
+  const handleDeploy = (run: Run) => {
+    console.log("deploy", run.strategy_name, run.strategy_config)
   }
 
   return (
@@ -124,6 +120,7 @@ export default function App() {
                   selectedRunId={selectedRun?.run_id ?? null}
                   pinnedIds={pinnedIds}
                   onPin={togglePin}
+                  onDeploy={handleDeploy}
                   dateWindow={dateWindow}
                 />
                 <StrategyDetails
@@ -161,9 +158,11 @@ export default function App() {
           )}
           {page === "live" && (
             <LivePage
-              runs={runs}
-              selectedRun={selectedRun}
-              onSelectRun={setSelectedRun}
+              // runs={runs}
+              // selectedRun={selectedRun}
+              // onSelectRun={setSelectedRun}
+              // pinnedIds={pinnedIds}
+              // onPin={togglePin}
             />
           )}
         </ErrorBoundary>

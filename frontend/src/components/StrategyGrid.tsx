@@ -26,10 +26,11 @@ interface Props {
   selectedRunId?: string | null
   pinnedIds: Set<string>
   onPin: (run: any) => void
+  onDeploy?: (run: any) => void
   dateWindow: DateWindow | null
 }
 
-export default function StrategyGrid({ runs, onSelect, onRemove, onRename, selectedRunId, pinnedIds, onPin, dateWindow }: Props) {
+export default function StrategyGrid({ runs, onSelect, onRemove, onRename, selectedRunId, pinnedIds, onPin, onDeploy, dateWindow }: Props) {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draftName, setDraftName] = useState("")
 
@@ -149,6 +150,14 @@ export default function StrategyGrid({ runs, onSelect, onRemove, onRename, selec
                         onClick={(e) => { e.stopPropagation(); onRemove(run) }}
                       >✕</button>
                     )}
+                    {onDeploy && run.strategy_config && (
+                      <button
+                        style={deployBtn}
+                        onClick={(e) => { e.stopPropagation(); onDeploy(run) }}
+                      >
+                        Deploy
+                      </button>
+                    )}
                   </td>
                 </tr>
               )
@@ -254,6 +263,7 @@ const renameInput: CSSProperties = {
   color: "var(--text)", fontSize: 12, padding: "1px 5px", width: 190,
 }
 const removeBtn: CSSProperties = button("subtle", "sm", { padding: "2px 7px", marginLeft: 4 })
+const deployBtn: CSSProperties = button("subtle", "sm", { padding: "2px 8px", marginLeft: 4 })
 const pinnedBadge: CSSProperties = {
   fontSize: 9, color: "var(--accent)", border: "1px solid var(--accent)",
   borderRadius: "var(--radius-sm)", padding: "0 4px", marginLeft: 4

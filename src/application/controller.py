@@ -307,3 +307,41 @@ def ml_features():
 def catalog():
     """Get the catalog of registered signals and strategy types, and which signals each strategy accepts."""
     return build_catalog()
+
+@app.get("/portfolio")
+def portfolio():
+    """The Alpaca paper account: cash, equity and one row per position (see Portfolio in runLive.ts)."""
+    key, secret = os.environ.get("ALPACA_API_KEY"), os.environ.get("ALPACA_API_SECRET")
+    if not key or not secret:
+        raise HTTPException(status_code=503, detail="Set ALPACA_API_KEY and ALPACA_API_SECRET, then restart the server")
+    from trading_engine.trading_client import AlpacaTradingClient  # alpaca is only needed here
+    account = AlpacaTradingClient(key, secret, paper=True).get_portfolio()
+
+    equity = account.cash + sum(p.market_value or 0.0 for p in account.positions.values())
+
+    def ratio(a, b):
+        return a / b if a is not None and b else None
+
+    positions = []
+    for p in account.positions.values():
+        todays_gain = (p.quantity * (p.market_price - p.previous_close)
+                       if p.market_price is not None and p.previous_close else None)
+        positions.append({
+            "symbol": p.symbol,
+            "quantity": p.quantity,
+            "average_cost": p.average_cost,
+            "last_price": p.market_price,
+            "previous_close": p.previous_close,
+            "market_value": p.market_value,
+            "cost_basis": p.cost_basis,
+            "total_gain": p.unrealized_pnl,
+            "total_gain_pct": ratio(p.unrealized_pnl, abs(p.cost_basis)),
+            "todays_gain": todays_gain,
+            "todays_change_pct": (p.market_price / p.previous_close - 1
+                                  if p.market_price is not None and p.previous_close else None),
+            "weight": ratio(p.market_value, equity),
+            "target_weight": None,   # filled in once a deployed strategy is tied to the account
+            "drift": None,
+        })
+    return {"cash": account.cash, "equity": equity, "as_of": datetime.now().isoformat(timespec="seconds"),
+            "positions": sorted(positions, key=lambda r: -(r["market_value"] or 0.0))}
