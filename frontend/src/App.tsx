@@ -27,6 +27,7 @@ export default function App() {
   const [selectedRun, setSelectedRun] = useState<any>(null)
   const [pinnedRuns, setPinnedRuns] = useState<Run[]>([])
   const [dateWindow, setDateWindow] = useState<DateWindow | null>(null)
+  const [deployRequest, setDeployRequest] = useState<any>(null)
   const experimentRuns: Run[] = useMemo(() => {
     const runs: any[] = experiment?.strategy_runs ?? []
     const fallbackState = runs.find(r => r.strategy_config)?.strategy_config?.market_state_config
@@ -64,7 +65,13 @@ export default function App() {
   }
 
   const handleDeploy = (run: Run) => {
-    console.log("deploy", run.strategy_name, run.strategy_config)
+    if (run.market_config) {
+      setDeployRequest({ market_store_config: run.market_config, strategies: [run.strategy_config] })
+      setPage("live")
+    }
+    else {
+      alert("Cannot deploy: missing market configuration for this run.")
+    }
   }
 
   return (
@@ -157,7 +164,9 @@ export default function App() {
             />
           )}
           {page === "live" && (
-            <LivePage/>
+            <LivePage
+              deployRequest={deployRequest} onDeployHandled={() => setDeployRequest(null)}
+            />
           )}
         </ErrorBoundary>
       </main>

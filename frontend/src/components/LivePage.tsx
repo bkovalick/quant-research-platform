@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react"
 import type { CSSProperties } from "react"
-import { button, friendlyError } from "../utils/ui"
+import { button, friendlyError, tableStyles } from "../utils/ui"
 import { fetchPortfolio } from "../utils/runLive"
-import type { Portfolio } from "../utils/runLive"
+import type { Portfolio, PreviewOutcome } from "../utils/runLive"
+import { runDeploymentWithProgress, submitOrders } from "../utils/runLive"
+import type { RunProgress } from "../utils/runExperiment"
 
 import MetricTooltip from "./MetricTooltip"
 
@@ -25,10 +27,28 @@ const TOOLTIPS: Record<string, string> = {
 }
 
 // Display Header, Account Summary, Actions, Positions Table, Open Orders
-export default function LivePage() {
+export default function LivePage({ deployRequest, onDeployHandled }: { deployRequest: any, onDeployHandled: () => void }) {
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [runProgress, setRunProgress] = useState<RunProgress | null>(null)
+  const [preview, setPreview] = useState<PreviewOutcome | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  // A Deploy click on Results arrives as deployRequest: start its preview once, then clear the
+  // request so coming back to this page doesn't start another.
+  useEffect(() => {
+    if (!deployRequest) return
+    onDeployHandled()
+    setError(null)
+    setNotice(null)
+    setPreview(null)
+    runDeploymentWithProgress(deployRequest, setRunProgress)
+      .then(setPreview)
+      .catch((err: any) => setError(friendlyError(err?.response?.data?.detail ?? err?.message ?? "Deploy failed")))
+      .finally(() => setRunProgress(null))
+  }, [deployRequest])   // eslint-disable-line react-hooks/exhaustive-deps -- onDeployHandled is a new function every render
 
   const refresh = useCallback(async () => {
     setLoading(true)
@@ -44,6 +64,24 @@ export default function LivePage() {
 
   useEffect(() => { refresh() }, [refresh])
 
+  // Send the previewed orders. The backend sends the orders it computed for this job, not a list
+  // from here, and refuses a second submit or a preview from an earlier day.
+  const submit = async () => {
+    if (!preview) return
+    setSubmitting(true)
+    setError(null)
+    try {
+      const acks = await submitOrders(preview.jobId)
+      setPreview(null)
+      setNotice(`${acks.length} orders sent to the broker. Outside market hours they fill at the next open.`)
+      refresh()
+    } catch (e: any) {
+      setError(friendlyError(e?.response?.data?.detail ?? e?.message ?? "Submit failed"))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   return (
     <div style={shell}>
         <div style={livePage}>
@@ -57,6 +95,21 @@ export default function LivePage() {
                 </div>
             </div>
             {error && <div style={errorBox}>{error}</div>}
+            {runProgress && <div style={statusLine}>Computing deploy orders… {Math.round(runProgress.pct)}%</div>}
+            {notice && <div style={statusLine}>{notice}</div>}
+            {preview && (
+              <div style={{ ...statusLine, display: "flex", alignItems: "center", gap: 10 }}>
+                <span>
+                  {preview.preview.orders.length} orders ready for {preview.preview.strategy_name} (prices as of {preview.preview.as_of})
+                </span>
+                <button style={button("subtle", "sm")} onClick={() => setPreview(null)} disabled={submitting}>
+                  Cancel
+                </button>
+                <button style={button("primary", "sm")} onClick={submit} disabled={submitting || preview.preview.orders.length === 0}>
+                  {submitting ? "Submitting…" : `Submit ${preview.preview.orders.length} orders`}
+                </button>
+              </div>
+            )}
             {portfolio && <AccountSummary portfolio={portfolio} />}
             {portfolio && <PositionSummary portfolio={portfolio} />}
         </div>
@@ -132,7 +185,27 @@ function PositionSummary({ portfolio }: { portfolio: Portfolio }) {
               <th style={rightHeader}></th>
             </tr>
           </thead>
-          <tbody></tbody>
+          <tbody>
+            {positions.map((pos: any) => (
+              <tr key={pos.symbol}>
+                <td style={leftCell}>{pos.symbol}</td>
+                <td style={rightCell}>{pos.quantity}</td>
+                <td style={rightCell}>{pos.average_cost}</td>
+                <td style={rightCell}>{pos.last_price}</td>
+                <td style={rightCell}>{pos.previous_close}</td>
+                <td style={rightCell}>{pos.market_value}</td>
+                <td style={rightCell}>{pos.cost_basis}</td>
+                <td style={rightCell}>{pos.total_gain}</td>
+                <td style={rightCell}>{pos.total_gain_percent}</td>
+                <td style={rightCell}>{pos.todays_gain}</td>
+                <td style={rightCell}>{pos.todays_change_percent}</td>
+                <td style={rightCell}>{pos.current_weight}</td>
+                <td style={rightCell}>{pos.target_weight}</td>
+                <td style={rightCell}>{pos.drift}</td>
+                <td style={rightCell}></td>
+              </tr>
+            ))}
+          </tbody>
         </table>      
       </div>
     </div>
@@ -159,6 +232,7 @@ const signedDollars = (v: number) => (v > 0 ? "+" : "") + dollars(v)
 const pct = (v: number | null) => v == null ? "-" : `${(v * 100).toFixed(2)}%`
 const toneColor = (v?: number) => v == null || v === 0 ? "var(--text)" : v > 0 ? "var(--success)" : "var(--danger)"
 
+const statusLine: CSSProperties = { fontSize: 12, color: "var(--text-muted)", marginBottom: 12 }
 const asOf: CSSProperties = { fontSize: 11, color: "var(--text-muted)" }
 const errorBox: CSSProperties = {
   border: "1px solid var(--danger-border)", color: "var(--danger)", borderRadius: "var(--radius)",
@@ -210,3 +284,5 @@ const outerContainer: CSSProperties = { background: "var(--surface)", borderRadi
 const innerContainer: CSSProperties = { padding: "0" }
 const headerBar: CSSProperties = { background: "var(--bg)", borderBottom: "1px solid var(--border-muted)", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between" }
 const headerLabel: CSSProperties = { fontSize: 12, fontWeight: 600, color: "var(--text)", letterSpacing: "0.3px" }
+const { rightCell } = tableStyles
+const leftCell: CSSProperties = { ...tableStyles.leftCell, display: "flex", alignItems: "flex-start", gap: 6 }

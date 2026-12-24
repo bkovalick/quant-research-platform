@@ -1,4 +1,5 @@
 import axios from "axios"
+import type { RunProgress } from "./runExperiment"
 
 const API = "http://localhost:8000"
 const POLL_MS = 500
@@ -54,14 +55,68 @@ export async function fetchPortfolio(): Promise<Portfolio> {
   return (await axios.get<Portfolio>(`${API}/portfolio`)).data
 }
 
-export async function deployStrategy(strategyConfig: any): Promise<any> {
-  return (await axios.post(`${API}/deployments`, strategyConfig)).data
+const PREVIEW_POLL_MS = 2000   // a preview replays the strategy for minutes; no need to ask twice a second
+
+/** What a rebalance preview computed (RebalanceResult.to_dict() on the backend). */
+export interface RebalancePreview {
+  strategy_name: string
+  reason: "initial" | "scheduled" | "manual"
+  as_of: string                         // market date the targets are for (last close)
+  computed_at: string                   // when it ran: submit only accepts today's preview
+  submitted: boolean
+  target_weights: Record<string, number>
+  orders: { symbol: string; side: "buy" | "sell"; quantity: number; estimated_value: number | null }[]
+  cash: number
+  equity: number
+  positions: number
 }
 
-export async function rebalanceStrategy(jobId: string): Promise<any> {
+/** The preview plus the job id: submitting the orders needs the id. */
+export interface PreviewOutcome {
+  jobId: string
+  preview: RebalancePreview
+}
+
+export async function deployStrategy(config: unknown): Promise<{ job_id: string }> {
+  return (await axios.post(`${API}/deployments`, config)).data
+}
+
+/** Start a new preview from an earlier rebalance job's strategy; returns the new job's id. */
+export async function rebalanceStrategy(jobId: string): Promise<{ job_id: string }> {
   return (await axios.post(`${API}/deployments/${jobId}/rebalance_strategy`)).data
 }
 
-export async function submitOrders(id: string): Promise<any> {
-  return (await axios.post(`${API}/deployments/${id}/submit_orders`)).data
+/** Send a finished preview's orders. Errors carry the reason in error.response.data.detail. */
+export async function submitOrders(jobId: string): Promise<{ id: string; symbol: string | null; status: string }[]> {
+  return (await axios.post(`${API}/deployments/${jobId}/submit_orders`)).data
+}
+
+/** Deploy: start the initial preview, report progress, resolve with the orders to review. */
+export async function runDeploymentWithProgress(
+  config: unknown,
+  onProgress: (p: RunProgress) => void,
+): Promise<PreviewOutcome> {
+  const { job_id } = await deployStrategy(config)
+  return { jobId: job_id, preview: await waitForPreview(job_id, onProgress) }
+}
+
+/** Rebalance now: start a new preview job (a new id) and wait for it like a deploy. */
+export async function runRebalanceWithProgress(
+  previousJobId: string,
+  onProgress: (p: RunProgress) => void,
+): Promise<PreviewOutcome> {
+  const { job_id } = await rebalanceStrategy(previousJobId)
+  return { jobId: job_id, preview: await waitForPreview(job_id, onProgress) }
+}
+
+/** Rebalance jobs share the experiment job store, so progress and result come from /experiments. */
+async function waitForPreview(jobId: string, onProgress: (p: RunProgress) => void): Promise<RebalancePreview> {
+  for (;;) {
+    const progress = (await axios.get<RunProgress>(`${API}/experiments/${jobId}`)).data
+    onProgress(progress)
+    if (progress.status === "done") break
+    if (progress.status === "failed") throw new Error(progress.error ?? "Rebalance failed")
+    await new Promise(r => setTimeout(r, PREVIEW_POLL_MS))
+  }
+  return (await axios.get<RebalancePreview>(`${API}/experiments/${jobId}/result`)).data
 }
