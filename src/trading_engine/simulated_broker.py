@@ -45,28 +45,13 @@ class SimulatedBroker(TradingBroker):
             if price is None:
                 raise ValueError(f"No price for {order.symbol}: call update_prices first")
             signed_qty = order.quantity if order.side == OrderSide.BUY else -order.quantity
-            self._fill(order.symbol, signed_qty, price)
+            self._portfolio.apply_fill(order.symbol, signed_qty, price)
             trade = Trade(trade_id=uuid.uuid4().hex, trade_date=datetime.now(), symbol=order.symbol,
                           quantity=order.quantity, price=price, side=order.side)
             self.trades.append(trade)
             filled.append(trade)
         self._save()
         return filled
-
-    def _fill(self, symbol: str, signed_qty: float, price: float) -> None:
-        self._portfolio.cash -= signed_qty * price
-        position = self._portfolio.positions.get(symbol)
-        if position is None:
-            self._portfolio.positions[symbol] = Position(symbol, signed_qty, price, price)
-            return
-        new_qty = position.quantity + signed_qty
-        if abs(new_qty) < 1e-9:
-            del self._portfolio.positions[symbol]
-            return
-        if signed_qty * position.quantity > 0:  # adding to the position: average the cost
-            position.average_cost = (position.average_cost * position.quantity + price * signed_qty) / new_qty
-        position.quantity = new_qty
-        position.market_price = price
 
     def _save(self) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)

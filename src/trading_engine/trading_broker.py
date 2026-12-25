@@ -48,6 +48,10 @@ class AlpacaBroker(TradingBroker):
     def get_portfolio(self) -> TradingPortfolio:
         return self._client.get_portfolio()
 
+    def get_order(self, order_id: str) -> AlpacaOrder:
+        """An order as it stands now: its status and how much has filled."""
+        return self._client.get_order(order_id)
+
 
 class LiveTradingBroker(AlpacaBroker):
     paper = False
