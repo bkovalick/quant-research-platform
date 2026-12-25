@@ -19,6 +19,7 @@ import pandas as pd
 
 from application.experiment_runner import build_strategy_components
 from models.market_config import MarketStoreConfig
+from infrastructure.trading_data_gateway import TradingDataGateway
 from trading_engine.trading_broker import TradingBroker
 from trading_engine.trading_orchestrator import TradingOrchestrator
 from trading_engine.trading_models import Order, OrderSide
@@ -80,7 +81,7 @@ def build_broker(name: Literal["alpaca", "sim"] = "alpaca",
     if not key or not secret:
         raise RuntimeError("Set ALPACA_API_KEY and ALPACA_API_SECRET to trade through Alpaca")
 
-    return StrategyBroker(PaperTradingBroker(AlpacaTradingClient(key, secret, paper=True)), deployment_name)
+    return StrategyBroker(PaperTradingBroker(AlpacaTradingClient(key, secret, paper=True)), TradingDataGateway(), deployment_name)
 
 def select_strategy(config: dict, strategy_name: Optional[str] = None) -> dict:
     """The named strategy from the config, or its only strategy when no name is given."""
