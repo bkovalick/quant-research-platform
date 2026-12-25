@@ -64,6 +64,7 @@ export interface Portfolio {
   positions: Position[]
   as_of: string                       // ISO timestamp of the broker snapshot
   deployments: Deployment[]
+  pending_orders: { symbol: string; side: "buy" | "sell"; quantity: number }[]
 }
 
 /** One strategy's cash and positions, or the whole account's when no strategy is given. */
@@ -105,11 +106,6 @@ export async function rebalanceStrategy(name: string): Promise<{ job_id: string 
 /** Send a finished preview's orders. Errors carry the reason in error.response.data.detail. */
 export async function submitOrders(jobId: string): Promise<{ id: string; symbol: string | null; status: string }[]> {
   return (await axios.post(`${API}/deployments/${jobId}/submit_orders`)).data
-}
-
-/** Get the orders that are still pending for the given job. */
-export async function getPendingOrders(jobId: string): Promise<{ symbol: string; side: "buy" | "sell"; quantity: number }[]> {
-  return (await axios.get(`${API}/deployments/${jobId}/pending_orders`)).data
 }
 
 /** Save the current positions of a strategy, or of the whole account, as an Excel file (Positions and Summary sheets). */
