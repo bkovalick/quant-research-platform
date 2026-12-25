@@ -331,7 +331,7 @@ def deployments(strategy_config: dict = Body(...)) -> dict:
     names = [s.get("name", f"strategy_{i}") for i, s in enumerate(strategy_config.get("strategies", []))]
     try:
         deployment = DeploymentDataGateway().create(strategy_config)   # pending until its orders are submitted
-        TradingDataGateway().add_deployment(strategy_config)
+        TradingDataGateway().add_deployment(deployment.name)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     logger.info("Created pending deployment %s", deployment.name)

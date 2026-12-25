@@ -33,7 +33,8 @@ class TradingDataGateway:
         self._db.executescript(SCHEMA)
 
     def add_deployment(self, name: str) -> None:
-        self._db.execute("INSERT INTO deployments (name) VALUES (?)", (name,))
+        """Register a strategy. Deploying a pending one again keeps the row it already has."""
+        self._db.execute("INSERT OR IGNORE INTO deployments (name) VALUES (?)", (name,))
 
     def starting_cash(self, deployment: str) -> float:
         row = self._db.execute("SELECT starting_cash FROM deployments WHERE name = ?", (deployment,)).fetchone()
