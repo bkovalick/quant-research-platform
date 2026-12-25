@@ -69,8 +69,8 @@ def build_alpaca_broker(name: Literal["alpaca", "sim"] = "alpaca",
 
 def build_broker(name: Literal["alpaca", "sim"] = "alpaca",
                  state_path: str | Path = "data/paper_account.json",
-                 deployment_name: str = "default",
-                 starting_cash: float = 100_000.0) -> StrategyBroker:
+                 starting_cash: float = 100_000.0,
+                 deployment_name: str = "default") -> StrategyBroker:
     if name is None or name == "":
         raise ValueError("Broker name cannot be empty")
 
