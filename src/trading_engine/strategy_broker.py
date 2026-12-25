@@ -10,12 +10,7 @@ if TYPE_CHECKING:
 
 
 class StrategyBroker(TradingBroker):
-    """The shared Alpaca account as one strategy sees it: its own cash and shares, nobody else's.
-
-    Alpaca merges every strategy's shares into one position per symbol, so what a strategy owns
-    is worked out from the fills of the orders it sent.
-    """
-
+    """The shared Alpaca account as one strategy sees it: its own cash and shares, nobody else's."""
     def __init__(self, broker: AlpacaBroker, store: TradingDataGateway, deployment: str):
         self._broker = broker
         self._store = store
@@ -50,6 +45,7 @@ class StrategyBroker(TradingBroker):
         return sent
 
     def _update_fills(self) -> None:
+        """Update the status of all open orders for this deployment."""
         for order_id in self._store.open_orders(self._deployment):
             order = self._broker.get_order(order_id)
             self._store.update_order(order_id, order.status.value, float(order.filled_qty or 0),
