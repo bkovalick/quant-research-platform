@@ -21,7 +21,7 @@ from application.experiment_runner import ExperimentRunner
 from application.progress import ProgressTracker, RunCancelled
 from application.result_export import experiment_ui_payload, save_experiment_files
 from application.excel_report import ExcelGenerator
-from application.trading_service import rebalance, build_broker, submit_orders
+from application.trading_service import rebalance, build_broker, check_preview, submit_orders
 from analytics.performance_analyzer import PerformanceAnalyzer
 from models.experiment import Experiment
 from models.backtest_result import BacktestResult, _sanitize_dict
@@ -94,6 +94,7 @@ class _Job:
 
 _JOBS: "OrderedDict[str, _Job]" = OrderedDict()
 _JOBS_LOCK = threading.Lock()
+_SUBMIT_LOCK = threading.Lock()   # one submit at a time, so two can't both pass the checks before either sends
 _MAX_JOBS = 3   # finished jobs kept in memory; results are also saved under backtest_results/
 
 def _run_rebalance_job(job: _Job, strategy_config: dict, broker: str, submit: bool = False, reason: str = "manual"):
@@ -371,6 +372,10 @@ def rebalance_strategy(name: str) -> dict:
 @app.post("/deployments/{job_id}/submit_orders")
 def submit(job_id: str) -> list[dict]:
     """Send the orders a finished preview job computed: once, and only on the day they were computed for."""
+    with _SUBMIT_LOCK:
+        return _submit_preview(job_id)
+
+def _submit_preview(job_id: str) -> list[dict]:
     job = _get_job(job_id)
     if job.tracker.status != "done" or job.result is None or job.config is None:
         raise HTTPException(status_code=409, detail=f"Job {job_id} is {job.tracker.status}")
@@ -379,11 +384,16 @@ def submit(job_id: str) -> list[dict]:
     computed_on = datetime.fromisoformat(job.result["computed_at"]).date()
     if computed_on != datetime.now().date():
         raise HTTPException(status_code=409, detail=f"This preview is from {computed_on}; run a new rebalance")
-    job.result["submitted_at"] = datetime.now().isoformat(timespec="seconds")
     name = job.config["strategies"][0]["name"]
+    try:
+        broker = build_broker("alpaca", deployment_name=name)
+        check_preview(job.result, broker)
+    except (RuntimeError, ValueError) as exc:   # nothing was sent, so there is nothing to record
+        raise HTTPException(status_code=409, detail=str(exc))
+    job.result["submitted_at"] = datetime.now().isoformat(timespec="seconds")
     gateway = DeploymentDataGateway()
     try:
-        acks = submit_orders(job.result["orders"], build_broker("alpaca", deployment_name=name))
+        acks = submit_orders(job.result["orders"], broker)
     except Exception as exc:
         logger.exception("Submitting orders for job %s failed", job_id)
         # Some orders may have reached the broker, so the history records the attempt as partial.

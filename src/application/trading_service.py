@@ -132,6 +132,12 @@ def rebalance(config: dict,
                 result.strategy_name, reason, len(orders), result.as_of, result.submitted)
     return result
 
+def check_preview(preview: dict, broker: StrategyBroker) -> None:
+    """Raise if sending this preview's orders now would trade the same change twice."""
+    broker.check_can_send()
+    if abs(broker.get_portfolio().cash - preview["cash"]) > 0.01:   # only fills change a strategy's cash
+        raise RuntimeError(f"{preview['strategy_name']} has traded since this preview; run a new rebalance")
+
 def submit_orders(orders: list, broker: TradingBroker) -> list:
     """Submit the given orders to the broker and return the results."""
     finalized_orders = [ Order(o["symbol"], o["quantity"], OrderSide(o["side"])) for o in orders ]

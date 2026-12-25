@@ -31,18 +31,22 @@ class StrategyBroker(TradingBroker):
 
     def execute_orders(self, orders: list[Order]) -> list:
         """Send the orders one at a time, saving each before the next, so a failure partway loses none."""
-        self._store.starting_cash(self._deployment)   # raises for an unknown deployment, before anything is sent
-        self._update_fills()
-        still_open = self._store.open_orders(self._deployment)
-        if still_open:
-            raise RuntimeError(f"{self._deployment} has {len(still_open)} orders that haven't finished; "
-                               "wait for them, or it would trade the same change twice")
+        self.check_can_send()
         sent = []
         for order in orders:
             ack = self._broker.execute_orders([order])[0]
             self._store.save_order(str(ack.id), self._deployment, order.symbol, order.side.value, order.quantity)
             sent.append(ack)
         return sent
+
+    def check_can_send(self) -> None:
+        """Raise if the deployment is unknown, or its last orders haven't finished."""
+        self._store.starting_cash(self._deployment)   # raises for an unknown deployment
+        self._update_fills()
+        still_open = self._store.open_orders(self._deployment)
+        if still_open:
+            raise RuntimeError(f"{self._deployment} has {len(still_open)} orders that haven't finished; "
+                               "wait for them, or it would trade the same change twice")
 
     def _update_fills(self) -> None:
         """Update the status of all open orders for this deployment."""

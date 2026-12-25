@@ -25,3 +25,4 @@ arch
 highspy
 duckdb
 alpaca-py==0.45.0
+httpx
