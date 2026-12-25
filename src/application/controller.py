@@ -410,100 +410,32 @@ def _submit_preview(job_id: str) -> list[dict]:
 @app.get("/deployments/{job_id}/orders.xlsx")
 def preview_orders_excel(job_id: str):
     """The preview's orders as an Excel file: an Orders sheet (with target weights) and a Summary sheet."""
+    from application.excel_report import preview_portfolio_excel_orders
     job = _get_job(job_id)
-    if job.tracker.status != "done" or job.result is None or job.config is None:
-        raise HTTPException(status_code=409, detail=f"Job {job_id} is {job.tracker.status}")
-    r = job.result
-    orders = pd.DataFrame(r["orders"], columns=["side", "symbol", "quantity", "estimated_value"])
-    orders["target_weight"] = orders["symbol"].map(r["target_weights"]).fillna(0.0)
-    summary = pd.DataFrame({"value": {
-        "strategy": r["strategy_name"], "reason": r["reason"], "prices as of": r["as_of"],
-        "computed at": r["computed_at"], "orders": len(orders),
-        "buys ($)": orders.loc[orders["side"] == "buy", "estimated_value"].sum(),
-        "sells ($)": orders.loc[orders["side"] == "sell", "estimated_value"].sum(),
-        "account equity ($)": r["equity"], "account cash ($)": r["cash"],
-        "submitted at": r.get("submitted_at") or "not submitted",
-    }})
-    buffer = BytesIO()
-    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-        orders.to_excel(writer, sheet_name="Orders", index=False)
-        summary.to_excel(writer, sheet_name="Summary")
-    filename = f"orders_{r['strategy_name']}_{r['as_of']}.xlsx"
-    return Response(
-        content=buffer.getvalue(),
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f"attachment; filename={filename}"},
-    )
+    try:
+        from application.excel_report import preview_portfolio_excel_orders
+        return preview_portfolio_excel_orders(job, job_id)
+    except ImportError:
+        raise HTTPException(status_code=500, detail="Excel report generation not available")
 
 @app.get("/portfolio")
 def portfolio():
     """The Alpaca paper account: cash, equity and one row per position (see Portfolio in runLive.ts)."""
-    key, secret = os.environ.get("ALPACA_API_KEY"), os.environ.get("ALPACA_API_SECRET")
-    if not key or not secret:
-        raise HTTPException(status_code=503, detail="Set ALPACA_API_KEY and ALPACA_API_SECRET, then restart the server")
-    from trading_engine.trading_client import AlpacaTradingClient  # alpaca is only needed here
-    account = AlpacaTradingClient(key, secret, paper=True).get_portfolio()
-
-    equity = account.cash + sum(p.market_value or 0.0 for p in account.positions.values())
-
-    # Drift is measured against the account's one active deployment (one deployment per account).
-    gateway = DeploymentDataGateway()
-    active = [d for d in gateway.list() if d.status == "active" and d.account == "alpaca-paper"]
-    if len(active) > 1:
-        logger.warning("Several active deployments in one account (%s): drift is left blank",
-                       ", ".join(d.name for d in active))
-    deployment = active[0] if len(active) == 1 else None
-    target_weights = gateway.latest_targets(deployment.name) if deployment else None
-
-    def ratio(a, b):
-        return a / b if a is not None and b else None
-
-    positions = []
-    for p in account.positions.values():
-        todays_gain = (p.quantity * (p.market_price - p.previous_close)
-                       if p.market_price is not None and p.previous_close else None)
-        positions.append({
-            "symbol": p.symbol,
-            "quantity": p.quantity,
-            "average_cost": p.average_cost,
-            "last_price": p.market_price,
-            "previous_close": p.previous_close,
-            "market_value": p.market_value,
-            "cost_basis": p.cost_basis,
-            "total_gain": p.unrealized_pnl,
-            "total_gain_pct": ratio(p.unrealized_pnl, abs(p.cost_basis)),
-            "todays_gain": todays_gain,
-            "todays_change_pct": (p.market_price / p.previous_close - 1
-                                  if p.market_price is not None and p.previous_close else None),
-            "weight": ratio(p.market_value, equity),
-        })
-        row = positions[-1]
-        if target_weights is not None:   # a held name the strategy no longer wants has a target of 0
-            row["target_weight"] = target_weights.get(p.symbol, 0.0)
-            row["drift"] = row["weight"] - row["target_weight"] if row["weight"] is not None else None
-        else:
-            row["target_weight"] = row["drift"] = None
-    return {"cash": account.cash, "equity": equity, "last_equity": account.last_equity, "as_of": datetime.now().isoformat(timespec="seconds"),
-            "deployments": [d.to_dict() for d in active],
-            "positions": sorted(positions, key=lambda r: -(r["market_value"] or 0.0))}
+    try:
+        from application.portfolio_view import portfolio as get_portfolio
+        return get_portfolio()
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error fetching portfolio: %s", e)
+        raise HTTPException(status_code=500, detail="Unexpected error fetching portfolio")
 
 @app.get("/portfolio.xlsx")
 def portfolio_excel():
     """The account's positions as an Excel file: a Positions sheet (largest first) and a Summary sheet."""
-    account = portfolio()
-    positions = pd.DataFrame(account["positions"])
-    summary = pd.DataFrame({"value": {
-        "as of": account["as_of"], "equity ($)": account["equity"], "cash ($)": account["cash"],
-        "invested ($)": positions["market_value"].sum() if not positions.empty else 0.0,
-        "positions": len(positions),
-    }})
-    buffer = BytesIO()
-    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-        positions.to_excel(writer, sheet_name="Positions", index=False)
-        summary.to_excel(writer, sheet_name="Summary")
-    filename = f"positions_{account['as_of'][:10]}.xlsx"
-    return Response(
-        content=buffer.getvalue(),
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f"attachment; filename={filename}"},
-    )
+    try:
+        from application.excel_report import portfolio_to_excel
+        return portfolio_to_excel()
+    except Exception as e:
+        logger.error("Failed to generate portfolio Excel report: %s", e)
+        raise HTTPException(status_code=500, detail="Failed to generate portfolio Excel report")

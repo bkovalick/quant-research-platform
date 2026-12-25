@@ -4,8 +4,11 @@ from openpyxl.utils.dataframe import dataframe_to_rows
 import pandas as pd
 import numpy as np
 from io import BytesIO
-from models.experiment import Experiment
+from fastapi import Response, HTTPException
+from typing import Any
 
+from models.experiment import Experiment
+from application.portfolio_view import portfolio
 
 logger = logging.getLogger(__name__)
 
@@ -214,3 +217,49 @@ class ExcelGenerator:
             "time_series": portfolio_metrics_df,
             "rolling_time_series": rolling_metrics_df
         }
+
+def preview_portfolio_excel_orders(job: Any, job_id: str):
+    """The preview's orders as an Excel file: an Orders sheet (with target weights) and a Summary sheet."""
+    if job.tracker.status != "done" or job.result is None or job.config is None:
+        raise HTTPException(status_code=409, detail=f"Job {job_id} is {job.tracker.status}")
+    r = job.result
+    orders = pd.DataFrame(r["orders"], columns=["side", "symbol", "quantity", "estimated_value"])
+    orders["target_weight"] = orders["symbol"].map(r["target_weights"]).fillna(0.0)
+    summary = pd.DataFrame({"value": {
+        "strategy": r["strategy_name"], "reason": r["reason"], "prices as of": r["as_of"],
+        "computed at": r["computed_at"], "orders": len(orders),
+        "buys ($)": orders.loc[orders["side"] == "buy", "estimated_value"].sum(),
+        "sells ($)": orders.loc[orders["side"] == "sell", "estimated_value"].sum(),
+        "account equity ($)": r["equity"], "account cash ($)": r["cash"],
+        "submitted at": r.get("submitted_at") or "not submitted",
+    }})
+    buffer = BytesIO()
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        orders.to_excel(writer, sheet_name="Orders", index=False)
+        summary.to_excel(writer, sheet_name="Summary")
+    filename = f"orders_{r['strategy_name']}_{r['as_of']}.xlsx"
+    return Response(
+        content=buffer.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )    
+
+def portfolio_to_excel():
+    """The account's positions as an Excel file: a Positions sheet (largest first) and a Summary sheet."""
+    account = portfolio()
+    positions = pd.DataFrame(account["positions"])
+    summary = pd.DataFrame({"value": {
+        "as of": account["as_of"], "equity ($)": account["equity"], "cash ($)": account["cash"],
+        "invested ($)": positions["market_value"].sum() if not positions.empty else 0.0,
+        "positions": len(positions),
+    }})
+    buffer = BytesIO()
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        positions.to_excel(writer, sheet_name="Positions", index=False)
+        summary.to_excel(writer, sheet_name="Summary")
+    filename = f"positions_{account['as_of'][:10]}.xlsx"
+    return Response(
+        content=buffer.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
