@@ -57,6 +57,14 @@ class TradingDataGateway:
                                 (deployment, *FINAL_STATUSES))
         return [order_id for (order_id,) in rows]
 
+    def pending_orders(self, deployment: str) -> list[dict]:
+        """The same orders in full, for showing on the Live page."""
+        marks = ", ".join("?" * len(FINAL_STATUSES))
+        rows = self._db.execute(
+            "SELECT symbol, side, quantity, filled_quantity, status FROM orders "
+            f"WHERE deployment = ? AND status NOT IN ({marks}) ORDER BY symbol", (deployment, *FINAL_STATUSES))
+        return [dict(zip(("symbol", "side", "quantity", "filled_quantity", "status"), row)) for row in rows]
+
     def fills(self, deployment: str) -> list[tuple[str, float, float]]:
         """(symbol, quantity, price) of everything the deployment traded, oldest first. Sells are negative."""
         return self._db.execute(

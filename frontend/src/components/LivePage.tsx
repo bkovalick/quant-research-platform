@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { CSSProperties } from "react"
 import { button, friendlyError, tableStyles } from "../utils/ui"
-import { fetchPortfolio, getPendingOrders } from "../utils/runLive"
-import type { Deployment, Portfolio, Position, PreviewOutcome, RebalancePreview } from "../utils/runLive"
+import { fetchPortfolio } from "../utils/runLive"
+import type { Deployment, PendingOrder, Portfolio, Position, PreviewOutcome, RebalancePreview } from "../utils/runLive"
 import { downloadOrdersExcel, downloadPositionsExcel, runDeploymentWithProgress, runRebalanceWithProgress, submitOrders } from "../utils/runLive"
 import type { RunProgress } from "../utils/runExperiment"
 
@@ -153,10 +153,8 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
             )}
             {preview && showOrders && <OrdersPreview preview={preview.preview} />}
             {portfolio && <AccountSummary portfolio={portfolio} title={strategy || "Whole account"} />}
+            {portfolio && portfolio.pending_orders.length > 0 && <PendingOrders orders={portfolio.pending_orders} />}
             {portfolio && <PositionSummary key={strategy} portfolio={portfolio} strategy={strategy} />}
-            {preview && preview.preview.orders.length > 0 && (
-              <PendingOrders jobId={preview.jobId} />
-            )}
         </div>
     </div>
   )
@@ -294,39 +292,39 @@ function AccountSummary({ portfolio, title }: { portfolio: Portfolio; title: str
   )
 }
 
-function PendingOrders({ jobId }: { jobId: string }) {
-  const [orders, setOrders] = useState<{ symbol: string; side: "buy" | "sell"; quantity: number }[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    setLoading(true)
-    getPendingOrders(jobId)
-      .then(setOrders)
-      .finally(() => setLoading(false))
-  }, [jobId])
-
-  if (loading) return <div>Loading pending orders...</div>
-  if (!orders.length) return <div>No pending orders.</div>
-
+/** Orders sent to the broker that haven't finished, such as those waiting for the next open. */
+function PendingOrders({ orders }: { orders: PendingOrder[] }) {
+  const { table, headerRow, leftHeader, rightHeader, row, leftCell, rightCell } = tableStyles
   return (
-    <table>
-      <thead>
-        <tr>
-          <th>Symbol</th>
-          <th>Side</th>
-          <th>Quantity</th>
-        </tr>
-      </thead>
-      <tbody>
-        {orders.map((o, i) => (
-          <tr key={i}>
-            <td>{o.symbol}</td>
-            <td>{o.side}</td>
-            <td>{o.quantity}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div style={{ ...outerContainer, marginBottom: 16 }}>
+      <div style={headerBar}>
+        <span style={headerLabel}>Pending orders ({orders.length})</span>
+      </div>
+      <div style={{ maxHeight: 360, overflowY: "auto" }}>
+        <table style={table}>
+          <thead>
+            <tr style={headerRow}>
+              <th style={leftHeader}>Side</th>
+              <th style={leftHeader}>Symbol</th>
+              <th style={rightHeader}>Quantity</th>
+              <th style={rightHeader}>Filled</th>
+              <th style={leftHeader}>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {orders.map((o, i) => (
+              <tr key={i} style={row}>
+                <td style={{ ...leftCell, color: o.side === "buy" ? "var(--success)" : "var(--danger)" }}>{o.side.toUpperCase()}</td>
+                <td style={leftCell}>{o.symbol}</td>
+                <td style={rightCell}>{o.quantity.toFixed(4)}</td>
+                <td style={rightCell}>{o.filled_quantity.toFixed(4)}</td>
+                <td style={leftCell}>{o.status.replaceAll("_", " ")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   )
 }
 

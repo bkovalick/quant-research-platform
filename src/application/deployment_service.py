@@ -95,15 +95,3 @@ def _send(name: str, preview: dict, broker) -> list[dict]:
     gateway.record_submission(name, preview, acks)
     logger.info("Recorded submission of %s orders for %s", len(acks), name)
     return acks
-
-def pending_orders(job_id: str) -> list[dict]:
-    """Return the orders that are still pending for the given job."""
-    job = JOBS.finished(job_id)
-    if job.config is None:
-        raise Conflict(f"Job {job_id} is a backtest, not a rebalance")
-    preview = job.result
-    if not preview.get("submitted_at"):
-        return preview.get("orders", [])
-    broker = build_broker("alpaca", deployment_name=preview["strategy_name"])
-    open_orders = broker.get_open_orders()
-    return [{"symbol": o.symbol, "side": o.side.value, "quantity": o.quantity} for o in open_orders]
