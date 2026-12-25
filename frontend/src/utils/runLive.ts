@@ -38,7 +38,7 @@ export interface Position {
   todays_change_pct: number | null    // last_price / previous_close - 1, as a fraction
   weight: number | null               // market_value / account equity
 
-  // The deployed strategy's view: null when no strategy targets this account
+  // Only filled in when one strategy is shown
   target_weight: number | null
   drift: number | null                // weight - target_weight
 }
@@ -56,7 +56,7 @@ export interface Deployment {
   git_commit: string | null
 }
 
-/** The broker account: cash plus positions. */
+/** The broker account, or one strategy's part of it: cash plus positions. */
 export interface Portfolio {
   cash: number
   equity: number                      // cash + sum of market values
@@ -66,8 +66,9 @@ export interface Portfolio {
   deployments: Deployment[]
 }
 
-export async function fetchPortfolio(): Promise<Portfolio> {
-  return (await axios.get<Portfolio>(`${API}/portfolio`)).data
+/** One strategy's cash and positions, or the whole account's when no strategy is given. */
+export async function fetchPortfolio(strategy?: string): Promise<Portfolio> {
+  return (await axios.get<Portfolio>(`${API}/portfolio`, { params: { deployment: strategy || undefined } })).data
 }
 
 const PREVIEW_POLL_MS = 2000   // a preview replays the strategy for minutes; no need to ask twice a second
@@ -106,10 +107,10 @@ export async function submitOrders(jobId: string): Promise<{ id: string; symbol:
   return (await axios.post(`${API}/deployments/${jobId}/submit_orders`)).data
 }
 
-/** Save the account's current positions as an Excel file (Positions and Summary sheets). */
-export async function downloadPositionsExcel(): Promise<void> {
-  const res = await axios.get(`${API}/portfolio.xlsx`, { responseType: "blob" })
-  saveBlob(res.data, `positions_${new Date().toISOString().slice(0, 10)}.xlsx`)
+/** Save the current positions of a strategy, or of the whole account, as an Excel file (Positions and Summary sheets). */
+export async function downloadPositionsExcel(strategy?: string): Promise<void> {
+  const res = await axios.get(`${API}/portfolio.xlsx`, { params: { deployment: strategy || undefined }, responseType: "blob" })
+  saveBlob(res.data, `positions_${strategy || "account"}_${new Date().toISOString().slice(0, 10)}.xlsx`)
 }
 
 function saveBlob(data: BlobPart, filename: string) {
