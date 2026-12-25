@@ -1,5 +1,6 @@
 import { useMemo } from "react"
 import type { CSSProperties } from "react"
+import Section from "./Section"
 import {
   ResponsiveContainer, BarChart, Bar, Cell, XAxis, YAxis,
   LineChart, Line, ReferenceLine, Tooltip,
@@ -50,10 +51,9 @@ export default function StatisticalEvidence({ run, dateWindow }: Props) {
   const effectiveSummaries = useEffectiveSummary(runList, dateWindow)
   if (!run) {
     return (
-      <section style={container}>
-        <SectionHeader />
+      <Section id="results.evidence" title="Statistical Evidence">
         <EmptyState line="Select a strategy in the overview table to see its evidence." />
-      </section>
+      </Section>
     )
   }
   const summary = effectiveSummaries[run.run_id]
@@ -63,8 +63,7 @@ export default function StatisticalEvidence({ run, dateWindow }: Props) {
     .map(p => ({ date: p.date, alpha: p.value }))
 
   return (
-    <section style={container}>
-      <SectionHeader strategy={run.strategy_name} />
+    <Section id="results.evidence" title="Statistical Evidence" actions={<span style={headerStrategy}>{formatName(run.strategy_name)}</span>}>
 
       {/* ---- Tier 1: Performance — what happened ---- */}
       <Tier n={1} name="Performance" question="what happened">
@@ -86,20 +85,11 @@ export default function StatisticalEvidence({ run, dateWindow }: Props) {
               line="Rolling alpha not available — it needs at least a year of returns and a benchmark." />}
         <IcPanel run={run} />
       </Tier>
-    </section>
+    </Section>
   )
 }
 
 /* ================= Tier scaffolding ================= */
-
-function SectionHeader({ strategy }: { strategy?: string }) {
-  return (
-    <div style={headerBar}>
-      <span style={headerLabel}>Statistical Evidence</span>
-      {strategy && <span style={headerStrategy}>{formatName(strategy)}</span>}
-    </div>
-  )
-}
 
 function Tier({ n, name, question, children }: {
   n: number; name: string; question: string; children: React.ReactNode
@@ -348,24 +338,6 @@ function formatName(name: string) {
   return formatStrategyName(name)
 }
 
-const container: CSSProperties = {
-  background: "var(--surface)",
-  borderRadius: "var(--radius)",
-  border: "1px solid var(--border-muted)",
-  overflow: "hidden",
-  marginTop: 16,
-}
-const headerBar: CSSProperties = {
-  background: "var(--bg)",
-  borderBottom: "1px solid var(--border-muted)",
-  padding: "10px 16px",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-}
-const headerLabel: CSSProperties = {
-  fontSize: 12, fontWeight: 600, color: "var(--text)", letterSpacing: "0.3px",
-}
 const headerStrategy: CSSProperties = { fontSize: 11, color: "var(--text-muted)" }
 
 const tier: CSSProperties = { padding: "14px 16px", borderBottom: "1px solid var(--surface-2)" }

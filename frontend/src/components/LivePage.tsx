@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import type { CSSProperties, ReactNode } from "react"
+import type { CSSProperties } from "react"
+import Section from "./Section"
 import { button, friendlyError, tableStyles } from "../utils/ui"
 import { fetchPortfolio } from "../utils/runLive"
 import type { Deployment, PendingOrder, Portfolio, Position, PreviewOutcome, RebalancePreview } from "../utils/runLive"
@@ -160,33 +161,6 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
   )
 }
 
-/** A titled box with a −/+ button that hides its contents. Closed sections stay closed after a reload. */
-function Section({ id, title, actions, children }: { id: string; title: string; actions?: ReactNode; children: ReactNode }) {
-  const key = `live.closed.${id}`
-  const [open, setOpen] = useState(() => {
-    try { return localStorage.getItem(key) !== "1" } catch { return true }
-  })
-  const toggle = () => {
-    try { localStorage.setItem(key, open ? "1" : "0") } catch { /* storage unavailable */ }
-    setOpen(!open)
-  }
-  return (
-    <div style={{ ...outerContainer, marginBottom: 16 }}>
-      <div style={{ ...headerBar, ...(open ? {} : { borderBottom: "none" }) }}>
-        <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <button style={{ ...button("subtle", "sm"), width: 24, padding: 0, justifyContent: "center" }} onClick={toggle}
-            aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${title}`}>
-            {open ? "−" : "+"}
-          </button>
-          <span style={headerLabel}>{title}</span>
-        </span>
-        {open && actions}
-      </div>
-      {open && children}
-    </div>
-  )
-}
-
 /** The previewed orders, sells first as they will be sent, with each name's target weight. */
 function OrdersPreview({ preview }: { preview: RebalancePreview }) {
   const { table, headerRow, leftHeader, rightHeader, row, leftCell, rightCell } = tableStyles
@@ -230,7 +204,7 @@ function DeploymentsTable({ deployments, busy, onRebalance }: {
 }) {
   const { table, headerRow, leftHeader, rightHeader, leftCell } = tableStyles
   return (
-    <Section id="deployments" title={`Deployments (${deployments.length})`}>
+    <Section id="live.deployments" title={`Deployments (${deployments.length})`}>
       <table style={table}>
         <thead>
           <tr style={headerRow}>
@@ -297,7 +271,7 @@ function AccountSummary({ portfolio, title }: { portfolio: Portfolio; title: str
     { label: "Unrealized gain", value: signedDollars(totalGain), tone: totalGain },
   ]
   return (
-    <Section id="summary" title={title}>
+    <Section id="live.summary" title={title}>
       <div style={innerContainer}>
         <div style={summaryRow}>
           {cards.map(c => (
@@ -317,7 +291,7 @@ function AccountSummary({ portfolio, title }: { portfolio: Portfolio; title: str
 function PendingOrders({ orders }: { orders: PendingOrder[] }) {
   const { table, headerRow, leftHeader, rightHeader, row, leftCell, rightCell } = tableStyles
   return (
-    <Section id="pending" title={`Pending orders (${orders.length})`}>
+    <Section id="live.pending" title={`Pending orders (${orders.length})`}>
       <div style={{ maxHeight: 360, overflowY: "auto" }}>
         <table style={table}>
           <thead>
@@ -386,7 +360,7 @@ function PositionSummary({ portfolio, strategy }: { portfolio: Portfolio; strate
   ]
 
   return (
-    <Section id="positions" title={`Positions (${sorted.length})`} actions={
+    <Section id="live.positions" title={`Positions (${sorted.length})`} actions={
         <span style={pager}>
           <button style={button("subtle", "sm")} disabled={downloading || sorted.length === 0}
             onClick={() => { setDownloading(true); downloadPositionsExcel(strategy).catch(() => alert("Download failed")).finally(() => setDownloading(false)) }}>
@@ -506,8 +480,5 @@ const dotStyle: CSSProperties = {
   width: 12, height: 12, borderRadius: "50%", background: "var(--border)",
   color: "var(--text-muted)", fontSize: 9, fontWeight: 700, marginLeft: 3, verticalAlign: "middle"
 }
-const outerContainer: CSSProperties = { background: "var(--surface)", borderRadius: "var(--radius)", border: "1px solid var(--border-muted)", overflow: "hidden" }
 const innerContainer: CSSProperties = { padding: "0" }
-const headerBar: CSSProperties = { background: "var(--bg)", borderBottom: "1px solid var(--border-muted)", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between" }
-const headerLabel: CSSProperties = { fontSize: 12, fontWeight: 600, color: "var(--text)", letterSpacing: "0.3px" }
 const { rightCell } = tableStyles

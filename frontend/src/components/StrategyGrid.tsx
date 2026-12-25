@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react"
 import type { CSSProperties } from "react"
+import Section from "./Section"
 import MetricTooltip from "./MetricTooltip"
 import { useEffectiveSummary } from "../utils/metricsUtils"
 import type { DateWindow } from "../utils/metricsUtils"
@@ -71,15 +72,11 @@ export default function StrategyGrid({ runs, onSelect, onRemove, onRename, selec
   }, [runs, sortKey, ascending, effectiveSummaries])
 
   return (
-    <div style={outerContainer}>
-      <div style={headerBar}>
-        <span style={headerLabel}>Strategy Overview</span>
-        {dateWindow && (
-          <span style={windowIndicator}>
-            {formatDate(dateWindow.start)} – {formatDate(dateWindow.end)}
-          </span>
-        )}
-      </div>
+    <Section id="results.overview" title="Strategy Overview" actions={dateWindow && (
+      <span style={windowIndicator}>
+        {formatDate(dateWindow.start)} – {formatDate(dateWindow.end)}
+      </span>
+    )}>
       <div style={innerContainer}>
         <table style={table}>
           <thead>
@@ -165,7 +162,7 @@ export default function StrategyGrid({ runs, onSelect, onRemove, onRename, selec
           </tbody>
         </table>
       </div>
-    </div>
+    </Section>
   )
 }
 
@@ -195,9 +192,6 @@ function formatTurnover(v: number | null | undefined) {
 }
 function formatNumber(v: number | null | undefined) { return v == null ? "-" : v.toFixed(2) }
 
-const outerContainer: CSSProperties = { background: "var(--surface)", borderRadius: "var(--radius)", border: "1px solid var(--border-muted)", overflow: "hidden" }
-const headerBar: CSSProperties = { background: "var(--bg)", borderBottom: "1px solid var(--border-muted)", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between" }
-const headerLabel: CSSProperties = { fontSize: 12, fontWeight: 600, color: "var(--text)", letterSpacing: "0.3px" }
 const windowIndicator: CSSProperties = { fontSize: 10, color: "var(--accent)", fontWeight: 500 }
 const innerContainer: CSSProperties = { padding: "0" }
 const { table, headerRow, rightCell } = tableStyles

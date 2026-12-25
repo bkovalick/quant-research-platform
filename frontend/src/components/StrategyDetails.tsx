@@ -8,6 +8,7 @@ import {
   Tooltip,
 } from "recharts"
 import type { CSSProperties } from "react"
+import Section from "./Section"
 import { getCachedSeries } from "../utils/metricsUtils"
 import type { DateWindow } from "../utils/metricsUtils"
 import { button } from "../utils/ui"
@@ -167,23 +168,19 @@ export default function StrategyDetails({ runs, onWindowChange, dateWindow }: Pr
   const isWindowed = sliderStart > 0 || sliderEnd < 100
 
   return (
-    <div style={container}>
-      {/* Header */}
-      <div style={headerBar}>
-        <span style={headerLabel}>Cumulative Performance (Log Scale)</span>
-        {isWindowed ? (
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={windowBadge}>
-              {formatDate(getDateAtPct(sliderStart))} → {formatDate(getDateAtPct(sliderEnd))}
-            </span>
-            <span style={rebaseNote}>Rebased</span>
-            <button style={resetBtn} onClick={handleReset}>Reset</button>
-          </div>
-        ) : (
-          <span style={hintText}>Drag sliders below to zoom</span>
-        )}
-      </div>
-
+    <Section id="results.performance" title="Cumulative Performance (Log Scale)" actions={
+      isWindowed ? (
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span style={windowBadge}>
+            {formatDate(getDateAtPct(sliderStart))} → {formatDate(getDateAtPct(sliderEnd))}
+          </span>
+          <span style={rebaseNote}>Rebased</span>
+          <button style={resetBtn} onClick={handleReset}>Reset</button>
+        </div>
+      ) : (
+        <span style={hintText}>Drag sliders below to zoom</span>
+      )
+    }>
       {/* Chart */}
       <div style={{ height: 300, padding: "12px 16px 0" }}>
         <ResponsiveContainer width="100%" height="100%">
@@ -285,7 +282,7 @@ export default function StrategyDetails({ runs, onWindowChange, dateWindow }: Pr
           </div>
         ))}
       </div>
-    </div>
+    </Section>
   )
 }
 
@@ -294,17 +291,6 @@ function formatDate(d: string): string {
   return new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "short" })
 }
 
-const container: CSSProperties = {
-  background: "var(--surface)", borderRadius: "var(--radius)",
-  border: "1px solid var(--border-muted)", overflow: "hidden", marginTop: 16
-}
-const headerBar: CSSProperties = {
-  background: "var(--bg)", borderBottom: "1px solid var(--border-muted)",
-  padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between"
-}
-const headerLabel: CSSProperties = {
-  fontSize: 12, fontWeight: 600, color: "var(--text)", letterSpacing: "0.3px"
-}
 const windowBadge: CSSProperties = { fontSize: 11, color: "var(--accent)", fontWeight: 600 }
 const rebaseNote: CSSProperties = { fontSize: 10, color: "var(--text-muted)", fontStyle: "italic" }
 const resetBtn: CSSProperties = button("subtle", "sm")
