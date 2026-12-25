@@ -5,7 +5,6 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 import pytest
-from fastapi import HTTPException
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
@@ -128,8 +127,9 @@ def test_endpoint_sends_nan_as_null():
     {"warmup_periods": 30},
 ])
 def test_endpoint_rejects_bad_input_with_400(overrides):
-    from application.controller import compute_summary
+    from fastapi.testclient import TestClient
+    from application.controller import app
 
-    with pytest.raises(HTTPException) as err:
-        compute_summary(_request(**overrides))
-    assert err.value.status_code == 400
+    response = TestClient(app).post("/compute_summary", json=_request(**overrides).model_dump())
+    assert response.status_code == 400
+    assert response.json()["detail"]
