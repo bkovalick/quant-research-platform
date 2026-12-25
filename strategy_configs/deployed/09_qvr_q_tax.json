@@ -2,12 +2,12 @@
   "deployment": {
     "name": "09_qvr_q_tax",
     "account": "alpaca-paper",
-    "status": "pending",
+    "status": "active",
     "schedule": "quarterly",
     "created_at": "2026-12-24T22:32:21",
-    "inception_date": null,
-    "last_rebalance": null,
-    "next_rebalance": null,
+    "inception_date": "2026-12-24",
+    "last_rebalance": "2026-12-24",
+    "next_rebalance": "2027-01-04",
     "config_hash": "163c27641662",
     "git_commit": "ad09322"
   },
