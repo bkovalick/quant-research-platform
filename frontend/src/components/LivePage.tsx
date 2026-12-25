@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import type { CSSProperties } from "react"
+import type { CSSProperties, ReactNode } from "react"
 import { button, friendlyError, tableStyles } from "../utils/ui"
 import { fetchPortfolio } from "../utils/runLive"
 import type { Deployment, PendingOrder, Portfolio, Position, PreviewOutcome, RebalancePreview } from "../utils/runLive"
@@ -160,6 +160,33 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
   )
 }
 
+/** A titled box with a −/+ button that hides its contents. Closed sections stay closed after a reload. */
+function Section({ id, title, actions, children }: { id: string; title: string; actions?: ReactNode; children: ReactNode }) {
+  const key = `live.closed.${id}`
+  const [open, setOpen] = useState(() => {
+    try { return localStorage.getItem(key) !== "1" } catch { return true }
+  })
+  const toggle = () => {
+    try { localStorage.setItem(key, open ? "1" : "0") } catch { /* storage unavailable */ }
+    setOpen(!open)
+  }
+  return (
+    <div style={{ ...outerContainer, marginBottom: 16 }}>
+      <div style={{ ...headerBar, ...(open ? {} : { borderBottom: "none" }) }}>
+        <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <button style={{ ...button("subtle", "sm"), width: 24, padding: 0, justifyContent: "center" }} onClick={toggle}
+            aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${title}`}>
+            {open ? "−" : "+"}
+          </button>
+          <span style={headerLabel}>{title}</span>
+        </span>
+        {open && actions}
+      </div>
+      {open && children}
+    </div>
+  )
+}
+
 /** The previewed orders, sells first as they will be sent, with each name's target weight. */
 function OrdersPreview({ preview }: { preview: RebalancePreview }) {
   const { table, headerRow, leftHeader, rightHeader, row, leftCell, rightCell } = tableStyles
@@ -203,10 +230,7 @@ function DeploymentsTable({ deployments, busy, onRebalance }: {
 }) {
   const { table, headerRow, leftHeader, rightHeader, leftCell } = tableStyles
   return (
-    <div style={{ ...outerContainer, marginBottom: 16 }}>
-      <div style={headerBar}>
-        <span style={headerLabel}>Deployments ({deployments.length})</span>
-      </div>
+    <Section id="deployments" title={`Deployments (${deployments.length})`}>
       <table style={table}>
         <thead>
           <tr style={headerRow}>
@@ -240,7 +264,7 @@ function DeploymentsTable({ deployments, busy, onRebalance }: {
           })}
         </tbody>
       </table>
-    </div>
+    </Section>
   )
 }
 
@@ -273,10 +297,7 @@ function AccountSummary({ portfolio, title }: { portfolio: Portfolio; title: str
     { label: "Unrealized gain", value: signedDollars(totalGain), tone: totalGain },
   ]
   return (
-    <div style={outerContainer}>
-      <div style={headerBar}>
-        <span style={headerLabel}>{title}</span>
-      </div>
+    <Section id="summary" title={title}>
       <div style={innerContainer}>
         <div style={summaryRow}>
           {cards.map(c => (
@@ -288,7 +309,7 @@ function AccountSummary({ portfolio, title }: { portfolio: Portfolio; title: str
           ))}
         </div>
       </div>
-    </div>
+    </Section>
   )
 }
 
@@ -296,10 +317,7 @@ function AccountSummary({ portfolio, title }: { portfolio: Portfolio; title: str
 function PendingOrders({ orders }: { orders: PendingOrder[] }) {
   const { table, headerRow, leftHeader, rightHeader, row, leftCell, rightCell } = tableStyles
   return (
-    <div style={{ ...outerContainer, marginBottom: 16 }}>
-      <div style={headerBar}>
-        <span style={headerLabel}>Pending orders ({orders.length})</span>
-      </div>
+    <Section id="pending" title={`Pending orders (${orders.length})`}>
       <div style={{ maxHeight: 360, overflowY: "auto" }}>
         <table style={table}>
           <thead>
@@ -324,7 +342,7 @@ function PendingOrders({ orders }: { orders: PendingOrder[] }) {
           </tbody>
         </table>
       </div>
-    </div>
+    </Section>
   )
 }
 
@@ -368,9 +386,7 @@ function PositionSummary({ portfolio, strategy }: { portfolio: Portfolio; strate
   ]
 
   return (
-    <div style={outerContainer}>
-      <div style={headerBar}>
-        <span style={headerLabel}>Positions ({sorted.length})</span>
+    <Section id="positions" title={`Positions (${sorted.length})`} actions={
         <span style={pager}>
           <button style={button("subtle", "sm")} disabled={downloading || sorted.length === 0}
             onClick={() => { setDownloading(true); downloadPositionsExcel(strategy).catch(() => alert("Download failed")).finally(() => setDownloading(false)) }}>
@@ -384,7 +400,7 @@ function PositionSummary({ portfolio, strategy }: { portfolio: Portfolio; strate
           </span>
         )}
         </span>
-      </div>
+    }>
       <div style={{ ...innerContainer, overflowX: "auto" }}>
         <table style={table}>
           <thead>
@@ -417,7 +433,7 @@ function PositionSummary({ portfolio, strategy }: { portfolio: Portfolio; strate
           </tbody>
         </table>
       </div>
-    </div>
+    </Section>
   )
 }
 
