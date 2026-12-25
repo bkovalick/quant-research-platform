@@ -2,31 +2,33 @@
   "deployment": {
     "name": "09_qvr_q_tax",
     "account": "alpaca-paper",
-    "status": "active",
+    "status": "pending",
     "schedule": "quarterly",
-    "created_at": "2026-12-24T12:44:50",
-    "inception_date": "2026-12-24",
-    "last_rebalance": "2026-12-24",
-    "next_rebalance": "2027-01-01",
-    "config_hash": "679ec5abb1ff",
-    "git_commit": "7b996b6"
+    "created_at": "2026-12-24T22:32:21",
+    "inception_date": null,
+    "last_rebalance": null,
+    "next_rebalance": null,
+    "config_hash": "163c27641662",
+    "git_commit": "ad09322"
   },
   "market_store_config": {
+    "use_sp500_constituents": false,
+    "tickers": [
+      "^VIX"
+    ],
+    "historical_sp500_tickers_path": "data/S&P 500 Historical Components & Changes.csv",
     "start_date": "2010-01-01",
+    "end_date": "2026-12-22",
     "data_source": {
       "yfinance": null
-    },
-    "fundamental_data_source": {
-      "edgar": null
     },
     "benchmark": "SPY",
     "risk_free_rate": 0.015,
     "transaction_cost": 0.003,
     "apply_market_caps": false,
-    "historical_sp500_tickers_path": "data/S&P 500 Historical Components & Changes.csv",
-    "tickers": [
-      "^VIX"
-    ]
+    "fundamental_data_source": {
+      "edgar": null
+    }
   },
   "strategies": [
     {
@@ -35,7 +37,7 @@
       "market_state_config": {
         "lookback_window_key": "1y",
         "market_frequency": "d",
-        "cash_allocation": 0.0,
+        "cash_allocation": 0,
         "exogenous_tickers": [
           "^VIX"
         ],
@@ -63,7 +65,7 @@
           "signals_model": "ridge",
           "training_window": "3y",
           "horizon": "3m",
-          "alpha": 10000.0,
+          "alpha": 10000,
           "rebal_cadence": "3m",
           "sample_stride": "1w"
         }
@@ -76,10 +78,10 @@
         "monitoring_type": "long_only",
         "signal_source": "ml_cross_sectional",
         "constraints": {
-          "risk_aversion": 1.0,
+          "risk_aversion": 1,
           "concentration_strength": 1,
           "turnover_aversion": 0.3,
-          "min_position_size": 0.0,
+          "min_position_size": 0,
           "max_position_size": 0.05
         }
       }
