@@ -217,9 +217,11 @@ function DeploymentsTable({ deployments, busy, onRebalance }: {
                 </td>
                 <td style={leftCell}>{d.schedule}</td>
                 <td style={rightCell}>
-                  <button style={button("primary", "sm")} disabled={busy || d.status !== "active"} onClick={() => onRebalance(d.name)}>
-                    Rebalance now
-                  </button>
+                  {days != null && days <= 0 && (
+                    <button style={button("primary", "sm")} disabled={busy || d.status !== "active"} onClick={() => onRebalance(d.name)}>
+                      Rebalance now
+                    </button>
+                  )}
                 </td>
               </tr>
             )
@@ -245,9 +247,12 @@ const statusBadge = (status: Deployment["status"]): CSSProperties => ({
 
 function AccountSummary({ portfolio }: { portfolio: Portfolio }) {
   const invested = portfolio.positions.reduce((sum, p) => sum + (p.market_value ?? 0), 0)
-  const todaysGain = portfolio.positions.reduce((sum, p) => sum + (p.todays_gain ?? 0), 0)
+  // Today is the account's change since the previous close. Summing the positions' day gains instead
+  // would count the overnight move on shares bought today, which the account held as cash.
+  const previousEquity = portfolio.last_equity
+    ?? portfolio.equity - portfolio.positions.reduce((sum, p) => sum + (p.todays_gain ?? 0), 0)
+  const todaysGain = portfolio.equity - previousEquity
   const totalGain = portfolio.positions.reduce((sum, p) => sum + (p.total_gain ?? 0), 0)
-  const previousEquity = portfolio.equity - todaysGain
   const cards: { label: string; value: string; sub?: string; tone?: number }[] = [
     { label: "Equity", value: dollars(portfolio.equity) },
     { label: "Cash", value: dollars(portfolio.cash), sub: pct(portfolio.equity ? portfolio.cash / portfolio.equity : null) + " of equity" },

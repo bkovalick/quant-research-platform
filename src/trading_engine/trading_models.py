@@ -101,3 +101,4 @@ class Position:
 class TradingPortfolio:
     cash: float
     positions: dict[str, Position] = field(default_factory=dict)
+    last_equity: float | None = None   # equity at the previous close, when the broker reports it

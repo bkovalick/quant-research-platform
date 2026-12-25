@@ -35,7 +35,7 @@ def test_first_submission_activates_and_sets_the_dates(gateway):
     d = gateway.get("09_qvr_q_tax")
     assert d.status == "active"
     assert d.inception_date == d.last_rebalance == date(2026, 12, 24)
-    assert d.next_rebalance == date(2027, 1, 1)    # first business day of the next quarter
+    assert d.next_rebalance == date(2027, 1, 4)    # Jan 1 is an NYSE holiday
     assert gateway.latest_targets("09_qvr_q_tax") == {"AAA": 0.6, "BBB": 0.4}
 
 
@@ -69,6 +69,7 @@ def test_a_plain_config_file_is_not_a_deployment_until_created(gateway, tmp_path
 
 
 def test_next_rebalance_dates():
+    assert next_rebalance_date("quarterly", date(2026, 12, 24)) == date(2027, 1, 4)
     assert next_rebalance_date("quarterly", date(2027, 1, 4)) == date(2027, 4, 1)
-    assert next_rebalance_date("monthly", date(2026, 12, 24)) == date(2027, 1, 1)
+    assert next_rebalance_date("monthly", date(2026, 12, 24)) == date(2027, 1, 4)
     assert next_rebalance_date("unknown", date(2026, 12, 24)) is None

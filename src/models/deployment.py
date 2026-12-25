@@ -3,12 +3,13 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 from typing import Any, Literal, Optional
 
+import holidays
 import pandas as pd
 
 DeploymentStatus = Literal["pending", "active", "paused"]
 
-# The next scheduled rebalance after a date: the first business day of the next period.
-# Business days, not exchange trading days: a market holiday on that day moves it by a day.
+# The next scheduled rebalance after a date: the first NYSE trading day of the next period.
+_NYSE_HOLIDAYS = holidays.financial_holidays("NYSE")
 _NEXT_PERIOD = {
     "daily": pd.offsets.BDay(1),
     "weekly": pd.offsets.Week(weekday=0),               # next Monday
@@ -21,7 +22,12 @@ _NEXT_PERIOD = {
 def next_rebalance_date(schedule: str, after: date) -> Optional[date]:
     """The first rebalance date strictly after `after`, or None for an unknown schedule."""
     offset = _NEXT_PERIOD.get(schedule)
-    return None if offset is None else (pd.Timestamp(after) + offset).date()
+    if offset is None:
+        return None
+    candidate = pd.Timestamp(after) + offset
+    while candidate.weekday() >= 5 or candidate.date() in _NYSE_HOLIDAYS:
+        candidate += pd.Timedelta(days=1)
+    return candidate.date()
 
 
 @dataclass
