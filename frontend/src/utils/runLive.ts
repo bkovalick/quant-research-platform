@@ -107,6 +107,11 @@ export async function submitOrders(jobId: string): Promise<{ id: string; symbol:
   return (await axios.post(`${API}/deployments/${jobId}/submit_orders`)).data
 }
 
+/** Get the orders that are still pending for the given job. */
+export async function getPendingOrders(jobId: string): Promise<{ symbol: string; side: "buy" | "sell"; quantity: number }[]> {
+  return (await axios.get(`${API}/deployments/${jobId}/pending_orders`)).data
+}
+
 /** Save the current positions of a strategy, or of the whole account, as an Excel file (Positions and Summary sheets). */
 export async function downloadPositionsExcel(strategy?: string): Promise<void> {
   const res = await axios.get(`${API}/portfolio.xlsx`, { params: { deployment: strategy || undefined }, responseType: "blob" })

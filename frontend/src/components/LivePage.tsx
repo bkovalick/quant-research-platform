@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { CSSProperties } from "react"
 import { button, friendlyError, tableStyles } from "../utils/ui"
-import { fetchPortfolio } from "../utils/runLive"
+import { fetchPortfolio, getPendingOrders } from "../utils/runLive"
 import type { Deployment, Portfolio, Position, PreviewOutcome, RebalancePreview } from "../utils/runLive"
 import { downloadOrdersExcel, downloadPositionsExcel, runDeploymentWithProgress, runRebalanceWithProgress, submitOrders } from "../utils/runLive"
 import type { RunProgress } from "../utils/runExperiment"
@@ -154,6 +154,9 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
             {preview && showOrders && <OrdersPreview preview={preview.preview} />}
             {portfolio && <AccountSummary portfolio={portfolio} title={strategy || "Whole account"} />}
             {portfolio && <PositionSummary key={strategy} portfolio={portfolio} strategy={strategy} />}
+            {preview && preview.preview.orders.length > 0 && (
+              <PendingOrders jobId={preview.jobId} />
+            )}
         </div>
     </div>
   )
@@ -288,6 +291,42 @@ function AccountSummary({ portfolio, title }: { portfolio: Portfolio; title: str
         </div>
       </div>
     </div>
+  )
+}
+
+function PendingOrders({ jobId }: { jobId: string }) {
+  const [orders, setOrders] = useState<{ symbol: string; side: "buy" | "sell"; quantity: number }[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    setLoading(true)
+    getPendingOrders(jobId)
+      .then(setOrders)
+      .finally(() => setLoading(false))
+  }, [jobId])
+
+  if (loading) return <div>Loading pending orders...</div>
+  if (!orders.length) return <div>No pending orders.</div>
+
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>Symbol</th>
+          <th>Side</th>
+          <th>Quantity</th>
+        </tr>
+      </thead>
+      <tbody>
+        {orders.map((o, i) => (
+          <tr key={i}>
+            <td>{o.symbol}</td>
+            <td>{o.side}</td>
+            <td>{o.quantity}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }
 

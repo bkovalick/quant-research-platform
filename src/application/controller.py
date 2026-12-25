@@ -144,6 +144,11 @@ def submit(job_id: str) -> list[dict]:
     """Send a finished preview's orders to the broker."""
     return deployment_service.submit(job_id)
 
+@app.get("/deployments/{job_id}/pending_orders")
+def pending_orders(job_id: str) -> list[dict]:
+    """Return the orders that are still pending for the given job."""
+    return deployment_service.pending_orders(job_id)
+
 @app.get("/deployments/{job_id}/orders.xlsx")
 def orders_excel(job_id: str) -> Response:
     preview = deployment_service.get_preview(job_id)
