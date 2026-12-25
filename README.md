@@ -49,7 +49,7 @@ No trades happen until the lookback window has filled, and performance metrics s
 src/
 ├── run_local.py           command-line runs
 ├── analytics/             PerformanceAnalyzer, diagnostics (IC, factor regression), attribution
-├── application/           FastAPI routes, ExperimentRunner, result files, Excel report, parameter sweeps
+├── application/           FastAPI routes (controller.py) and the services behind them, ExperimentRunner, result files, Excel report, parameter sweeps
 ├── domain/
 │   ├── market_state.py    prices, returns, tradable assets and the backtest cursor
 │   ├── machine_learning/  FeatureBuilder, CrossSectionalModel (ridge, gradient boosting, random forest)

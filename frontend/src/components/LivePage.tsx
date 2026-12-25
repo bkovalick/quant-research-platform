@@ -22,14 +22,15 @@ const TOOLTIPS: Record<string, string> = {
   "Total Gain %": "Total gain as a percentage of cost basis.",
   "Todays Gain $": "Quantity × (last price − previous close). Change in the position's value since yesterday's close.",
   "Todays Change %": "Last price ÷ previous close − 1. The stock's move today, independent of position size.",
-  "Current Weight": "Market value ÷ account equity: this position's share of the account.",
-  "Target Weight": "The weight the deployed strategy wants for this stock at its last rebalance. Empty until a strategy is deployed to this account.",
+  "Current Weight": "Market value ÷ equity: this position's share of the strategy, or of the whole account.",
+  "Target Weight": "The weight the strategy wanted for this stock at its last rebalance. Pick a strategy at the top to see it.",
   Drift: "Current weight − target weight. Positive means overweight. Prices move weights between rebalances; the next rebalance trades it back toward zero.",
 }
 
 // Display Header, Account Summary, Actions, Positions Table, Open Orders
 export default function LivePage({ deployRequest, onDeployHandled }: { deployRequest: any, onDeployHandled: () => void }) {
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null)
+  const [strategy, setStrategy] = useState("")   // whose portfolio is shown; "" is the whole account
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [runProgress, setRunProgress] = useState<RunProgress | null>(null)
@@ -55,10 +56,12 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
       .finally(() => setRunProgress(null))
   }, [deployRequest])   // eslint-disable-line react-hooks/exhaustive-deps -- onDeployHandled is a new function every render
 
-  const refresh = useCallback(async () => {
+  // The picker only moves once the numbers arrive, so a name is never shown over another's positions.
+  const load = useCallback(async (name: string) => {
     setLoading(true)
     try {
-      setPortfolio(await fetchPortfolio())
+      setPortfolio(await fetchPortfolio(name))
+      setStrategy(name)
       setError(null)
     } catch (e: any) {
       setError(friendlyError(e?.response?.data?.detail ?? e?.message ?? "Could not load the account"))
@@ -67,7 +70,8 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
     }
   }, [])
 
-  useEffect(() => { refresh() }, [refresh])
+  useEffect(() => { load("") }, [load])
+  const refresh = () => load(strategy)
 
   // Send the previewed orders. The backend sends the orders it computed for this job, not a list
   // from here, and refuses a second submit or a preview from an earlier day.
@@ -107,6 +111,13 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
             <div style={liveHeader}>
                 <h1 style={liveTitle}>Live Page</h1>
                 <div style={headerControls}>
+                    {portfolio && portfolio.deployments.length > 0 && (
+                      <select value={strategy} disabled={loading} onChange={e => load(e.target.value)}
+                        style={button("secondary", "sm")} aria-label="Portfolio to show">
+                        <option value="">Whole account</option>
+                        {portfolio.deployments.map(d => <option key={d.name} value={d.name}>{d.name}</option>)}
+                      </select>
+                    )}
                     {portfolio && <span style={asOf}>as of {new Date(portfolio.as_of).toLocaleString()}</span>}
                     <button style={button("secondary", "sm")} onClick={refresh} disabled={loading}>
                         {loading ? "Refreshing…" : "Refresh"}
@@ -141,8 +152,8 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
               </div>
             )}
             {preview && showOrders && <OrdersPreview preview={preview.preview} />}
-            {portfolio && <AccountSummary portfolio={portfolio} />}
-            {portfolio && <PositionSummary portfolio={portfolio} />}
+            {portfolio && <AccountSummary portfolio={portfolio} title={strategy || "Whole account"} />}
+            {portfolio && <PositionSummary key={strategy} portfolio={portfolio} strategy={strategy} />}
         </div>
     </div>
   )
@@ -245,7 +256,7 @@ const statusBadge = (status: Deployment["status"]): CSSProperties => ({
   border: "1px solid currentColor",
 })
 
-function AccountSummary({ portfolio }: { portfolio: Portfolio }) {
+function AccountSummary({ portfolio, title }: { portfolio: Portfolio; title: string }) {
   const invested = portfolio.positions.reduce((sum, p) => sum + (p.market_value ?? 0), 0)
   // Today is the account's change since the previous close. Summing the positions' day gains instead
   // would count the overnight move on shares bought today, which the account held as cash.
@@ -263,7 +274,7 @@ function AccountSummary({ portfolio }: { portfolio: Portfolio }) {
   return (
     <div style={outerContainer}>
       <div style={headerBar}>
-        <span style={headerLabel}>Account Summary</span>
+        <span style={headerLabel}>{title}</span>
       </div>
       <div style={innerContainer}>
         <div style={summaryRow}>
@@ -281,7 +292,7 @@ function AccountSummary({ portfolio }: { portfolio: Portfolio }) {
 }
 
 /** One row per holding, 10 to a page, sortable by any column (largest position first by default). */
-function PositionSummary({ portfolio }: { portfolio: Portfolio }) {
+function PositionSummary({ portfolio, strategy }: { portfolio: Portfolio; strategy: string }) {
   const [sortKey, setSortKey] = useState<SortKey>("market_value")
   const [ascending, setAscending] = useState(false)
   const [page, setPage] = useState(0)
@@ -325,7 +336,7 @@ function PositionSummary({ portfolio }: { portfolio: Portfolio }) {
         <span style={headerLabel}>Positions ({sorted.length})</span>
         <span style={pager}>
           <button style={button("subtle", "sm")} disabled={downloading || sorted.length === 0}
-            onClick={() => { setDownloading(true); downloadPositionsExcel().catch(() => alert("Download failed")).finally(() => setDownloading(false)) }}>
+            onClick={() => { setDownloading(true); downloadPositionsExcel(strategy).catch(() => alert("Download failed")).finally(() => setDownloading(false)) }}>
             {downloading ? "Downloading…" : "Download Excel"}
           </button>
         {sorted.length > PAGE_SIZE && (

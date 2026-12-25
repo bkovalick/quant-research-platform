@@ -4,8 +4,8 @@ from openpyxl.utils.dataframe import dataframe_to_rows
 import pandas as pd
 import numpy as np
 from io import BytesIO
-from models.experiment import Experiment
 
+from models.experiment import Experiment
 
 logger = logging.getLogger(__name__)
 
@@ -214,3 +214,36 @@ class ExcelGenerator:
             "time_series": portfolio_metrics_df,
             "rolling_time_series": rolling_metrics_df
         }
+
+def orders_workbook(preview: dict) -> bytes:
+    """A preview's orders as an Excel file: an Orders sheet (with target weights) and a Summary sheet."""
+    orders = pd.DataFrame(preview["orders"], columns=["side", "symbol", "quantity", "estimated_value"])
+    orders["target_weight"] = orders["symbol"].map(preview["target_weights"]).fillna(0.0)
+    summary = pd.DataFrame({"value": {
+        "strategy": preview["strategy_name"], "reason": preview["reason"], "prices as of": preview["as_of"],
+        "computed at": preview["computed_at"], "orders": len(orders),
+        "buys ($)": orders.loc[orders["side"] == "buy", "estimated_value"].sum(),
+        "sells ($)": orders.loc[orders["side"] == "sell", "estimated_value"].sum(),
+        "account equity ($)": preview["equity"], "account cash ($)": preview["cash"],
+        "submitted at": preview.get("submitted_at") or "not submitted",
+    }})
+    return _workbook({"Orders": orders}, summary)
+
+def positions_workbook(account: dict) -> bytes:
+    """A portfolio's positions as an Excel file: a Positions sheet (largest first) and a Summary sheet."""
+    positions = pd.DataFrame(account["positions"])
+    summary = pd.DataFrame({"value": {
+        "as of": account["as_of"], "equity ($)": account["equity"], "cash ($)": account["cash"],
+        "invested ($)": positions["market_value"].sum() if not positions.empty else 0.0,
+        "positions": len(positions),
+    }})
+    return _workbook({"Positions": positions}, summary)
+
+def _workbook(tables: dict[str, pd.DataFrame], summary: pd.DataFrame) -> bytes:
+    """One sheet per table, then the Summary sheet."""
+    buffer = BytesIO()
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        for name, table in tables.items():
+            table.to_excel(writer, sheet_name=name, index=False)
+        summary.to_excel(writer, sheet_name="Summary")
+    return buffer.getvalue()

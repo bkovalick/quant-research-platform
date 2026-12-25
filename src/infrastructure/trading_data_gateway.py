@@ -39,7 +39,7 @@ class TradingDataGateway:
     def starting_cash(self, deployment: str) -> float:
         row = self._db.execute("SELECT starting_cash FROM deployments WHERE name = ?", (deployment,)).fetchone()
         if row is None:
-            raise ValueError(f"No deployment named {deployment}")
+            raise ValueError(f"No deployment named {deployment} in the trading database; deploy it first")
         return row[0]
 
     def save_order(self, order_id: str, deployment: str, symbol: str, side: str, quantity: float) -> None:

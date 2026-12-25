@@ -5,10 +5,12 @@ These only use URLs, so they keep working when the code behind them moves.
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from io import BytesIO
 from types import SimpleNamespace
 
 import pandas as pd
 import pytest
+from openpyxl import load_workbook
 
 pytest.importorskip("httpx")   # fastapi's test client needs it
 from fastapi.testclient import TestClient
@@ -132,5 +134,39 @@ def test_two_submits_at_once_send_one_set_of_orders(web, alpaca, monkeypatch):
     assert codes == [200, 409] and len(alpaca.orders) == 2
 
 
-def test_portfolio_loads(web, alpaca):
-    assert web.get("/portfolio").json()["cash"] == 1_000_000
+def test_portfolio_of_the_account_and_of_one_strategy(web, alpaca):
+    for name in ("one", "two"):
+        job, _ = _deploy(web, name)
+        assert _submit(web, job).status_code == 200
+        alpaca.fill()
+
+    account = web.get("/portfolio").json()
+    assert {d["name"] for d in account["deployments"]} == {"one", "two"}
+    assert {p["symbol"]: p["quantity"] for p in account["positions"]}["AAPL"] == 360
+    assert {p["drift"] for p in account["positions"]} == {None}
+
+    two = web.get("/portfolio", params={"deployment": "two"}).json()
+    assert two["equity"] == pytest.approx(100_000)
+    rows = {p["symbol"]: p for p in two["positions"]}
+    assert rows.keys() == {"AAPL", "XOM"} and rows["AAPL"]["quantity"] == 160
+    assert rows["AAPL"]["weight"] == pytest.approx(0.4) and rows["AAPL"]["drift"] == pytest.approx(0, abs=1e-6)
+
+
+@pytest.mark.parametrize("url", ["/portfolio", "/portfolio.xlsx"])
+def test_portfolio_problems_are_explained(web, monkeypatch, url):
+    assert web.get(url).status_code == 200
+    unknown = web.get(url, params={"deployment": "three"})
+    assert unknown.status_code == 404 and "No deployment named three" in unknown.text
+    monkeypatch.delenv("ALPACA_API_KEY")
+    no_keys = web.get(url)
+    assert no_keys.status_code == 503 and "ALPACA_API_KEY" in no_keys.text
+
+
+def test_excel_downloads(web, alpaca):
+    job, _ = _deploy(web, "one")
+    orders = load_workbook(BytesIO(web.get(f"/deployments/{job}/orders.xlsx").content))
+    assert orders.sheetnames == ["Orders", "Summary"] and orders["Orders"].max_row == 3     # header, AAPL, MSFT
+    _submit(web, job)
+    alpaca.fill()
+    positions = load_workbook(BytesIO(web.get("/portfolio.xlsx", params={"deployment": "one"}).content))
+    assert positions.sheetnames == ["Positions", "Summary"] and positions["Positions"].max_row == 3
