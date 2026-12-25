@@ -30,6 +30,7 @@ from application.api_schemas import ExperimentModel, ComputeSummaryRequest
 from models.market_config import MarketStoreConfig, MarketStateConfig
 from infrastructure.strategy_results_data_gateway import ExperimentMetaDataDataGateway, save_experiment
 from infrastructure.deployment_data_gateway import DeploymentDataGateway
+from infrastructure.trading_data_gateway import TradingDataGateway
 from domain.machine_learning.feature_builder import ALL_FEATURES, FEATURE_GROUPS
 from services.catalog import build_catalog
 
@@ -330,6 +331,7 @@ def deployments(strategy_config: dict = Body(...)) -> dict:
     names = [s.get("name", f"strategy_{i}") for i, s in enumerate(strategy_config.get("strategies", []))]
     try:
         deployment = DeploymentDataGateway().create(strategy_config)   # pending until its orders are submitted
+        TradingDataGateway().add_deployment(strategy_config)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     logger.info("Created pending deployment %s", deployment.name)
