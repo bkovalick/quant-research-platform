@@ -1,31 +1,22 @@
 from datetime import datetime
-from fastapi import HTTPException
-import os
-import logging
+from typing import Optional
 
-from utils.logging_config import setup_logging
-
-setup_logging()
-logger = logging.getLogger(__name__)
-
+from application.trading_service import build_account_broker, build_broker
 from infrastructure.deployment_data_gateway import DeploymentDataGateway
 
-def portfolio():
-    """The Alpaca paper account: cash, equity and one row per position (see Portfolio in runLive.ts)."""
-    key, secret = os.environ.get("ALPACA_API_KEY"), os.environ.get("ALPACA_API_SECRET")
-    if not key or not secret:
-        raise HTTPException(status_code=503, detail="Set ALPACA_API_KEY and ALPACA_API_SECRET, then restart the server")
-    from trading_engine.trading_client import AlpacaTradingClient  # alpaca is only needed here
-    account = AlpacaTradingClient(key, secret, paper=True).get_portfolio()
+def portfolio(deployment: Optional[str] = None) -> dict:
+    """One strategy's cash, equity and positions, or the whole Alpaca account's when no name is given.
+
+    Target weights and drift are only filled in for a strategy: its weights are shares of its own
+    equity, so they can't be compared with shares of an account that holds other strategies too.
+    """
+    broker = build_broker("alpaca", deployment_name=deployment) if deployment else build_account_broker()
+    account = broker.get_portfolio()
 
     equity = account.cash + sum(p.market_value or 0.0 for p in account.positions.values())
     gateway = DeploymentDataGateway()
     active = [d for d in gateway.list() if d.status == "active" and d.account == "alpaca-paper"]
-    if len(active) > 1:
-        logger.warning("Several active deployments in one account (%s): drift is left blank",
-                       ", ".join(d.name for d in active))
-    deployment = active[0] if len(active) == 1 else None
-    target_weights = gateway.latest_targets(deployment.name) if deployment else None
+    target_weights = gateway.latest_targets(deployment) if deployment else None
 
     def ratio(a, b):
         return a / b if a is not None and b else None

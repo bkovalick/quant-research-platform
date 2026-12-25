@@ -20,7 +20,8 @@ from utils.logging_config import setup_logging
 from application.experiment_runner import ExperimentRunner
 from application.progress import ProgressTracker, RunCancelled
 from application.result_export import experiment_ui_payload, save_experiment_files
-from application.excel_report import ExcelGenerator
+from application import portfolio_view
+from application.excel_report import ExcelGenerator, orders_workbook, positions_workbook
 from application.trading_service import rebalance, build_broker, check_preview, submit_orders
 from analytics.performance_analyzer import PerformanceAnalyzer
 from models.experiment import Experiment
@@ -369,6 +370,13 @@ def rebalance_strategy(name: str) -> dict:
     logger.info("Started rebalance job %s for %s strategy", job_id, len(names))
     return {"job_id": job_id}    
 
+def _finished_preview(job_id: str) -> _Job:
+    """The deploy or rebalance job with this id, once its orders are computed."""
+    job = _get_job(job_id)
+    if job.tracker.status != "done" or job.result is None or job.config is None:
+        raise HTTPException(status_code=409, detail=f"Job {job_id} is {job.tracker.status}")
+    return job
+
 @app.post("/deployments/{job_id}/submit_orders")
 def submit(job_id: str) -> list[dict]:
     """Send the orders a finished preview job computed: once, and only on the day they were computed for."""
@@ -376,9 +384,7 @@ def submit(job_id: str) -> list[dict]:
         return _submit_preview(job_id)
 
 def _submit_preview(job_id: str) -> list[dict]:
-    job = _get_job(job_id)
-    if job.tracker.status != "done" or job.result is None or job.config is None:
-        raise HTTPException(status_code=409, detail=f"Job {job_id} is {job.tracker.status}")
+    job = _finished_preview(job_id)
     if job.result.get("submitted_at"):
         raise HTTPException(status_code=409, detail=f"These orders were already submitted at {job.result['submitted_at']}")
     computed_on = datetime.fromisoformat(job.result["computed_at"]).date()
@@ -408,34 +414,28 @@ def _submit_preview(job_id: str) -> list[dict]:
     return acks
 
 @app.get("/deployments/{job_id}/orders.xlsx")
-def preview_orders_excel(job_id: str):
-    """The preview's orders as an Excel file: an Orders sheet (with target weights) and a Summary sheet."""
-    from application.excel_report import preview_portfolio_excel_orders
-    job = _get_job(job_id)
-    try:
-        from application.excel_report import preview_portfolio_excel_orders
-        return preview_portfolio_excel_orders(job, job_id)
-    except ImportError:
-        raise HTTPException(status_code=500, detail="Excel report generation not available")
+def preview_orders_excel(job_id: str) -> Response:
+    preview = _finished_preview(job_id).result
+    return _excel(orders_workbook(preview), f"orders_{preview['strategy_name']}_{preview['as_of']}.xlsx")
 
 @app.get("/portfolio")
-def portfolio():
-    """The Alpaca paper account: cash, equity and one row per position (see Portfolio in runLive.ts)."""
+def portfolio(deployment: Optional[str] = None) -> dict:
+    """The whole Alpaca paper account, or one strategy's part of it (see Portfolio in runLive.ts)."""
     try:
-        from application.portfolio_view import portfolio as get_portfolio
-        return get_portfolio()
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("Unexpected error fetching portfolio: %s", e)
-        raise HTTPException(status_code=500, detail="Unexpected error fetching portfolio")
+        return portfolio_view.portfolio(deployment)
+    except ValueError as exc:     # unknown strategy
+        raise HTTPException(status_code=404, detail=str(exc))
+    except RuntimeError as exc:   # Alpaca keys not set
+        raise HTTPException(status_code=503, detail=str(exc))
 
 @app.get("/portfolio.xlsx")
-def portfolio_excel():
-    """The account's positions as an Excel file: a Positions sheet (largest first) and a Summary sheet."""
-    try:
-        from application.excel_report import portfolio_to_excel
-        return portfolio_to_excel()
-    except Exception as e:
-        logger.error("Failed to generate portfolio Excel report: %s", e)
-        raise HTTPException(status_code=500, detail="Failed to generate portfolio Excel report")
+def portfolio_excel(deployment: Optional[str] = None) -> Response:
+    account = portfolio(deployment)
+    return _excel(positions_workbook(account), f"positions_{deployment or 'account'}_{account['as_of'][:10]}.xlsx")
+
+def _excel(content: bytes, filename: str) -> Response:
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
