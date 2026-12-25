@@ -99,7 +99,7 @@ def _run_rebalance_job(job: _Job, strategy_config: dict, broker: str, submit: bo
     """Execute a rebalance job for the given strategy configuration."""
     name = strategy_config["strategies"][0].get("name", "strategy") if strategy_config.get("strategies") else "strategy"
     try:
-        result = rebalance(strategy_config, build_broker(broker), submit=submit, reason=reason,
+        result = rebalance(strategy_config, build_broker(broker, deployment_name=name), submit=submit, reason=reason,
                            progress=lambda pct, as_of: job.tracker(name, phase="running", pct=pct,
                                                                    as_of=as_of.strftime("%Y-%m-%d")))
         job.result = result.to_dict()
@@ -381,7 +381,7 @@ def submit(job_id: str) -> list[dict]:
     name = job.config["strategies"][0]["name"]
     gateway = DeploymentDataGateway()
     try:
-        acks = submit_orders(job.result["orders"], build_broker("alpaca"))
+        acks = submit_orders(job.result["orders"], build_broker("alpaca", deployment_name=name))
     except Exception as exc:
         logger.exception("Submitting orders for job %s failed", job_id)
         # Some orders may have reached the broker, so the history records the attempt as partial.
