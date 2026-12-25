@@ -49,18 +49,14 @@ class RebalanceResult:
         return {**self.__dict__, "as_of": self.as_of.isoformat(),
                 "computed_at": self.computed_at.isoformat(timespec="seconds")}
 
-def build_account_broker(starting_cash: float) -> TradingBroker:
+def build_account_broker() -> TradingBroker:
     """The whole Alpaca paper account (keys from ALPACA_API_KEY / ALPACA_API_SECRET), every strategy included."""
     key, secret = os.environ.get("ALPACA_API_KEY"), os.environ.get("ALPACA_API_SECRET")
     if not key or not secret:
         raise RuntimeError("Set ALPACA_API_KEY and ALPACA_API_SECRET, then restart the server")
     from trading_engine.trading_broker import PaperTradingBroker  # alpaca-py is only needed here
     from trading_engine.trading_client import AlpacaTradingClient
-    broker = PaperTradingBroker(AlpacaTradingClient(key, secret, paper=True))
-    cash = broker.get_portfolio().cash
-    if cash < starting_cash:
-        raise RuntimeError(f"Account has less cash ({cash}) than the requested starting cash ({starting_cash})")
-    return broker
+    return PaperTradingBroker(AlpacaTradingClient(key, secret, paper=True))
 
 def build_broker(name: Literal["alpaca", "sim"] = "alpaca",
                  state_path: str | Path = "data/paper_account.json",
@@ -73,7 +69,7 @@ def build_broker(name: Literal["alpaca", "sim"] = "alpaca",
     if name == "sim":
         from trading_engine.simulated_broker import SimulatedBroker
         return SimulatedBroker(state_path, starting_cash)
-    account_broker = build_account_broker(starting_cash)
+    account_broker = build_account_broker()
     if not deployment_name:
         raise ValueError("Trading through Alpaca needs a deployment name")
     from infrastructure.trading_data_gateway import TradingDataGateway

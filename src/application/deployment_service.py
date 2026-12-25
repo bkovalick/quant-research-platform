@@ -5,7 +5,7 @@ from datetime import datetime
 
 from application.errors import BrokerStopped, Conflict, NotFound
 from application.jobs import JOBS, Job, strategy_names
-from application.trading_service import Reason, build_broker, check_preview, rebalance, submit_orders
+from application.trading_service import Reason, build_broker, build_account_broker, check_preview, rebalance, submit_orders
 from infrastructure.deployment_data_gateway import DeploymentDataGateway
 from infrastructure.trading_data_gateway import TradingDataGateway
 
@@ -13,9 +13,14 @@ logger = logging.getLogger(__name__)
 
 _SUBMIT_LOCK = threading.Lock()   # one submit at a time, so two can't both pass the checks before either sends
 
+STARTING_CASH = 100_000   # near the top of the file
 
 def deploy(config: dict) -> str:
     """Save a new deployment and start its first preview; returns the job's id."""
+    cash = build_account_broker().get_portfolio().cash
+    if cash < STARTING_CASH:
+        raise Conflict(f"The account has ${cash:,.0f} in cash; a new strategy needs ${STARTING_CASH:,.0f}")
+    
     try:
         deployment = DeploymentDataGateway().create(config)   # pending until its orders are submitted
         TradingDataGateway().add_deployment(deployment.name)
