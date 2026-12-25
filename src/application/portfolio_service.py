@@ -49,5 +49,5 @@ def portfolio(deployment: Optional[str] = None) -> dict:
             row["target_weight"] = row["drift"] = None
     return {"cash": account.cash, "equity": equity, "last_equity": account.last_equity, "as_of": datetime.now().isoformat(timespec="seconds"),
             "deployments": [d.to_dict() for d in active],
-            "pending_orders": TradingDataGateway().pending_orders(deployment) if deployment else [],
-            "positions": sorted(positions, key=lambda r: -(r["market_value"] or 0.0))}
+            "positions": sorted(positions, key=lambda r: -(r["market_value"] or 0.0)),
+            "pending_orders": TradingDataGateway().pending_orders(deployment) if deployment else []}
