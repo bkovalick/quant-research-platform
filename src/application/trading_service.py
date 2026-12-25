@@ -1,6 +1,7 @@
 """Rebalance a strategy's broker account: the one entry point for deploys, scheduled and manual rebalances.
 
-    result = rebalance(config, build_broker("alpaca"))               # preview: compute orders, send nothing
+    broker = build_broker("alpaca", deployment_name="my_strategy")
+    result = rebalance(config, broker)                                 # preview: compute orders, send nothing
     result = rebalance(config, broker, submit=True, reason="initial")  # send them
 
 `config` is an experiment-shaped dict ({"market_store_config": ..., "strategies": [...]}), as saved in
@@ -22,6 +23,7 @@ from models.market_config import MarketStoreConfig
 from trading_engine.trading_broker import TradingBroker
 from trading_engine.trading_orchestrator import TradingOrchestrator
 from trading_engine.trading_models import Order, OrderSide
+from trading_engine.strategy_broker import StrategyBroker
 
 logger = logging.getLogger(__name__)
 
@@ -47,21 +49,26 @@ class RebalanceResult:
         return {**self.__dict__, "as_of": self.as_of.isoformat(),
                 "computed_at": self.computed_at.isoformat(timespec="seconds")}
 
-
 def build_broker(name: Literal["alpaca", "sim"] = "alpaca",
                  state_path: str | Path = "data/paper_account.json",
-                 starting_cash: float = 100_000.0) -> TradingBroker:
-    """Alpaca paper trading (keys from ALPACA_API_KEY / ALPACA_API_SECRET) or the simulated account file."""
+                 starting_cash: float = 100_000.0,
+                 deployment_name: Optional[str] = None) -> TradingBroker:
+    """One strategy's share of the Alpaca paper account, or the simulated account file."""
+    if name is None or name == "":
+        raise ValueError("Broker name cannot be empty")
+
     if name == "sim":
         from trading_engine.simulated_broker import SimulatedBroker
         return SimulatedBroker(state_path, starting_cash)
     key, secret = os.environ.get("ALPACA_API_KEY"), os.environ.get("ALPACA_API_SECRET")
     if not key or not secret:
         raise RuntimeError("Set ALPACA_API_KEY and ALPACA_API_SECRET to trade through Alpaca")
+    if not deployment_name:
+        raise ValueError("Trading through Alpaca needs a deployment name")
     from trading_engine.trading_broker import PaperTradingBroker  # alpaca-py is only needed here
     from trading_engine.trading_client import AlpacaTradingClient
-    return PaperTradingBroker(AlpacaTradingClient(key, secret, paper=True))
-
+    from infrastructure.trading_data_gateway import TradingDataGateway
+    return StrategyBroker(PaperTradingBroker(AlpacaTradingClient(key, secret, paper=True)), TradingDataGateway(), deployment_name)
 
 def select_strategy(config: dict, strategy_name: Optional[str] = None) -> dict:
     """The named strategy from the config, or its only strategy when no name is given."""
@@ -124,6 +131,12 @@ def rebalance(config: dict,
     logger.info("Rebalance %s (%s): %s orders as of %s, submitted=%s",
                 result.strategy_name, reason, len(orders), result.as_of, result.submitted)
     return result
+
+def check_preview(preview: dict, broker: StrategyBroker) -> None:
+    """Raise if sending this preview's orders now would trade the same change twice."""
+    broker.check_can_send()
+    if abs(broker.get_portfolio().cash - preview["cash"]) > 0.01:   # only fills change a strategy's cash
+        raise RuntimeError(f"{preview['strategy_name']} has traded since this preview; run a new rebalance")
 
 def submit_orders(orders: list, broker: TradingBroker) -> list:
     """Submit the given orders to the broker and return the results."""

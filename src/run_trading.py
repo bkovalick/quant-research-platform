@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from application.trading_service import build_broker, rebalance
+from application.trading_service import build_broker, rebalance, select_strategy
 from utils.logging_config import setup_logging
 
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "strategy_configs"
@@ -25,7 +25,8 @@ CONFIG_DIR = Path(__file__).resolve().parent.parent / "strategy_configs"
 def run_trading(config_path: Path, strategy_name: str | None, broker_name: str, state_path: Path,
                 starting_cash: float, dry_run: bool, whole_shares: bool = False) -> None:
     config = json.loads(config_path.read_text())
-    broker = build_broker(broker_name, state_path, starting_cash)
+    broker = build_broker(broker_name, state_path, starting_cash,
+                          deployment_name=select_strategy(config, strategy_name)["name"])
     r = rebalance(config, broker, strategy_name=strategy_name, submit=not dry_run, whole_shares=whole_shares)
 
     print(f"\n{r.strategy_name}: {len(r.orders)} orders as of {r.as_of}" + (" (dry run, nothing sent)" if dry_run else ""))

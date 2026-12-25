@@ -101,6 +101,7 @@ class Position:
 class TradingPortfolio:
     cash: float
     positions: dict[str, Position] = field(default_factory=dict)
+    last_equity: float | None = None     # equity at the previous close, when the broker reports it
 
     def apply_fill(self, symbol: str, signed_qty: float, price: float) -> None:
         """Move cash and shares for one trade; signed_qty is negative for a sell."""
