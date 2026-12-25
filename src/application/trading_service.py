@@ -22,6 +22,9 @@ from models.market_config import MarketStoreConfig
 from trading_engine.trading_broker import TradingBroker
 from trading_engine.trading_orchestrator import TradingOrchestrator
 from trading_engine.trading_models import Order, OrderSide
+from trading_engine.trading_broker import PaperTradingBroker  # alpaca-py is only needed here
+from trading_engine.trading_client import AlpacaTradingClient
+from trading_engine.strategy_broker import StrategyBroker
 
 logger = logging.getLogger(__name__)
 
@@ -48,20 +51,36 @@ class RebalanceResult:
                 "computed_at": self.computed_at.isoformat(timespec="seconds")}
 
 
-def build_broker(name: Literal["alpaca", "sim"] = "alpaca",
-                 state_path: str | Path = "data/paper_account.json",
-                 starting_cash: float = 100_000.0) -> TradingBroker:
+def build_alpaca_broker(name: Literal["alpaca", "sim"] = "alpaca",
+                        state_path: str | Path = "data/paper_account.json",
+                        starting_cash: float = 100_000.0) -> TradingBroker:
     """Alpaca paper trading (keys from ALPACA_API_KEY / ALPACA_API_SECRET) or the simulated account file."""
+    if name is None or name == "":
+        raise ValueError("Broker name cannot be empty")
+
     if name == "sim":
         from trading_engine.simulated_broker import SimulatedBroker
         return SimulatedBroker(state_path, starting_cash)
     key, secret = os.environ.get("ALPACA_API_KEY"), os.environ.get("ALPACA_API_SECRET")
     if not key or not secret:
         raise RuntimeError("Set ALPACA_API_KEY and ALPACA_API_SECRET to trade through Alpaca")
-    from trading_engine.trading_broker import PaperTradingBroker  # alpaca-py is only needed here
-    from trading_engine.trading_client import AlpacaTradingClient
     return PaperTradingBroker(AlpacaTradingClient(key, secret, paper=True))
 
+def build_broker(name: Literal["alpaca", "sim"] = "alpaca",
+                 state_path: str | Path = "data/paper_account.json",
+                 deployment_name: str = "default",
+                 starting_cash: float = 100_000.0) -> StrategyBroker:
+    if name is None or name == "":
+        raise ValueError("Broker name cannot be empty")
+
+    if name == "sim":
+        from trading_engine.simulated_broker import SimulatedBroker
+        return SimulatedBroker(state_path, starting_cash)
+    key, secret = os.environ.get("ALPACA_API_KEY"), os.environ.get("ALPACA_API_SECRET")
+    if not key or not secret:
+        raise RuntimeError("Set ALPACA_API_KEY and ALPACA_API_SECRET to trade through Alpaca")
+
+    return StrategyBroker(PaperTradingBroker(AlpacaTradingClient(key, secret, paper=True)), deployment_name)
 
 def select_strategy(config: dict, strategy_name: Optional[str] = None) -> dict:
     """The named strategy from the config, or its only strategy when no name is given."""
