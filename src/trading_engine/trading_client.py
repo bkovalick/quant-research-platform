@@ -27,7 +27,9 @@ class AlpacaTradingClient:
             )
             for position in self._trading_client.get_all_positions()
         }
-        return TradingPortfolio(cash=float(account.cash), positions=positions)
+        last_equity = getattr(account, "last_equity", None)
+        return TradingPortfolio(cash=float(account.cash), positions=positions,
+                                last_equity=None if last_equity is None else float(last_equity))
 
     def get_order(self, order_id: str):
         return self._trading_client.get_order_by_id(order_id)

@@ -471,7 +471,7 @@ def portfolio():
             row["drift"] = row["weight"] - row["target_weight"] if row["weight"] is not None else None
         else:
             row["target_weight"] = row["drift"] = None
-    return {"cash": account.cash, "equity": equity, "as_of": datetime.now().isoformat(timespec="seconds"),
+    return {"cash": account.cash, "equity": equity, "last_equity": account.last_equity, "as_of": datetime.now().isoformat(timespec="seconds"),
             "deployments": [d.to_dict() for d in active],
             "positions": sorted(positions, key=lambda r: -(r["market_value"] or 0.0))}
 

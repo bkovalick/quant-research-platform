@@ -60,6 +60,7 @@ export interface Deployment {
 export interface Portfolio {
   cash: number
   equity: number                      // cash + sum of market values
+  last_equity: number | null          // equity at the previous close: the base for today's change
   positions: Position[]
   as_of: string                       // ISO timestamp of the broker snapshot
   deployments: Deployment[]
