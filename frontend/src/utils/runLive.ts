@@ -81,6 +81,11 @@ export async function fetchPortfolio(strategy?: string): Promise<Portfolio> {
   return (await axios.get<Portfolio>(`${API}/portfolio`, { params: { deployment: strategy || undefined } })).data
 }
 
+/** Connect the Alpaca paper account. The backend checks the keys and keeps them; the page never reads them back. */
+export async function connectAlpaca(key: string, secret: string): Promise<void> {
+  await axios.post(`${API}/alpaca-keys`, { key, secret })
+}
+
 const PREVIEW_POLL_MS = 2000   // a preview replays the strategy for minutes; no need to ask twice a second
 
 /** What a rebalance preview computed (RebalanceResult.to_dict() on the backend). */

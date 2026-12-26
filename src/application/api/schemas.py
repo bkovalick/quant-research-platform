@@ -31,6 +31,10 @@ class ExperimentModel(BaseModel):
     market_config: Dict[str, Any]
     strategy_runs: List[StrategyRunModel]
 
+class AlpacaKeys(BaseModel):
+    key: str
+    secret: str
+
 class ComputeSummaryRequest(BaseModel):
     """One run's series over a date window. Every list lines up with `dates`; null values are allowed
     (the UI sends NaN as null). The config blocks are the raw dicts from the experiment config."""

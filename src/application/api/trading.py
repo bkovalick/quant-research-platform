@@ -4,11 +4,18 @@ from typing import Optional
 from fastapi import APIRouter, Body, HTTPException, Response
 
 from application.api.responses import excel_response
-from application.trading import deployment_service, portfolio_service
+from application.api.schemas import AlpacaKeys
+from application.trading import deployment_service, portfolio_service, trading_service
 from reporting.excel_report import orders_workbook, positions_workbook
 
 router = APIRouter()
 
+
+@router.post("/alpaca-keys")
+def connect_alpaca(keys: AlpacaKeys) -> dict:
+    """Connect the Alpaca paper account: check the keys and save them on this computer."""
+    trading_service.connect_account(keys.key, keys.secret)
+    return {"connected": True}
 
 @router.post("/deployments")
 def deploy(strategy_config: dict = Body(...)) -> dict:
@@ -37,8 +44,6 @@ def portfolio(deployment: Optional[str] = None) -> dict:
         return portfolio_service.portfolio(deployment)
     except ValueError as exc:     # unknown strategy
         raise HTTPException(status_code=404, detail=str(exc))
-    except RuntimeError as exc:   # Alpaca keys not set
-        raise HTTPException(status_code=503, detail=str(exc))
 
 @router.get("/portfolio.xlsx")
 def portfolio_excel(deployment: Optional[str] = None) -> Response:

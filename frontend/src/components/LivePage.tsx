@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { CSSProperties } from "react"
+import ConnectAlpaca from "./ConnectAlpaca"
 import Section from "./Section"
 import { button, friendlyError, tableStyles } from "../utils/ui"
 import { fetchPortfolio } from "../utils/runLive"
@@ -34,6 +35,7 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
   const [strategy, setStrategy] = useState("")   // whose portfolio is shown; "" is the whole account
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [needsKeys, setNeedsKeys] = useState(false)   // no Alpaca account connected yet
   const [runProgress, setRunProgress] = useState<RunProgress | null>(null)
   const [preview, setPreview] = useState<PreviewOutcome | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -64,7 +66,9 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
       setPortfolio(await fetchPortfolio(name))
       setStrategy(name)
       setError(null)
+      setNeedsKeys(false)
     } catch (e: any) {
+      if (e?.response?.status === 503) return setNeedsKeys(true)
       setError(friendlyError(e?.response?.data?.detail ?? e?.message ?? "Could not load the account"))
     } finally {
       setLoading(false)
@@ -130,6 +134,7 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
               <DeploymentsTable deployments={portfolio.deployments} busy={busy} onRebalance={rebalance} />
             )}
             {error && <div style={errorBox}>{error}</div>}
+            {needsKeys && <ConnectAlpaca onConnected={() => load("")} />}
             {runProgress && <div style={statusLine}>Computing orders… {Math.round(runProgress.pct)}%</div>}
             {notice && <div style={statusLine}>{notice}</div>}
             {preview && (

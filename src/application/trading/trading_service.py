@@ -5,12 +5,11 @@
     result = rebalance(config, broker, submit=True, reason="initial")  # send them
 
 `config` is an experiment-shaped dict ({"market_store_config": ..., "strategies": [...]}), as saved in
-strategy_configs/deployed/. The strategy is replayed through today's data (which trains its signals),
+data/live/deployed/. The strategy is replayed through today's data (which trains its signals),
 its target weights for today are sized against the broker account, and the difference becomes orders.
 A replay takes minutes, so call this from a background job, not inside a request.
 """
 import logging
-import os
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -18,7 +17,9 @@ from typing import Callable, Literal, Optional
 
 import pandas as pd
 
+from application.errors import Conflict, InvalidInput, NotConnected
 from application.research.experiment_runner import build_strategy_components
+from infrastructure.alpaca_keys import load_keys, save_keys
 from models.market_config import MarketStoreConfig
 from trading_engine.trading_broker import TradingBroker
 from trading_engine.trading_orchestrator import TradingOrchestrator
@@ -50,13 +51,32 @@ class RebalanceResult:
                 "computed_at": self.computed_at.isoformat(timespec="seconds")}
 
 def build_account_broker() -> TradingBroker:
-    """The whole Alpaca paper account (keys from ALPACA_API_KEY / ALPACA_API_SECRET), every strategy included."""
-    key, secret = os.environ.get("ALPACA_API_KEY"), os.environ.get("ALPACA_API_SECRET")
-    if not key or not secret:
-        raise RuntimeError("Set ALPACA_API_KEY and ALPACA_API_SECRET, then restart the server")
+    """The whole Alpaca paper account, every strategy included."""
+    keys = load_keys()
+    if keys is None:
+        raise NotConnected("Connect your Alpaca paper account on the Live page, "
+                           "or set ALPACA_API_KEY and ALPACA_API_SECRET")
     from trading_engine.trading_broker import PaperTradingBroker  # alpaca-py is only needed here
     from trading_engine.trading_client import AlpacaTradingClient
-    return PaperTradingBroker(AlpacaTradingClient(key, secret, paper=True))
+    return PaperTradingBroker(AlpacaTradingClient(*keys, paper=True))
+
+def connect_account(key: str, secret: str) -> None:
+    """Check the keys with Alpaca and save them. Refused once an account is connected, because the
+    trading database belongs to that account."""
+    from alpaca.common.exceptions import APIError
+    from trading_engine.trading_client import AlpacaTradingClient
+    if load_keys() is not None:
+        raise Conflict("An Alpaca account is already connected")
+    key, secret = key.strip(), secret.strip()
+    if not key or not secret:
+        raise InvalidInput("Enter both the key and the secret")
+    try:
+        AlpacaTradingClient(key, secret, paper=True).get_account()
+    except APIError:
+        raise InvalidInput("Alpaca didn't accept these keys. Check that they are for a paper account")
+    except OSError:   # no connection
+        raise Conflict("Could not reach Alpaca. Check your internet connection and try again")
+    save_keys(key, secret)
 
 def build_broker(name: Literal["alpaca", "sim"] = "alpaca",
                  state_path: str | Path = "data/paper_account.json",

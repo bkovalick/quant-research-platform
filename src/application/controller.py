@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from application.api import experiments, trading
-from application.errors import BrokerStopped, Conflict, InvalidInput, NotFound
+from application.errors import BrokerStopped, Conflict, InvalidInput, NotConnected, NotFound
 from utils.logging_config import setup_logging
 
 setup_logging()
@@ -25,7 +25,8 @@ app.add_middleware(
 )
 
 # The HTTP status each service error becomes. Anything else is a 500, logged with its traceback.
-for error, status in {InvalidInput: 400, NotFound: 404, Conflict: 409, BrokerStopped: 502}.items():
+STATUSES = {InvalidInput: 400, NotFound: 404, Conflict: 409, BrokerStopped: 502, NotConnected: 503}
+for error, status in STATUSES.items():
     app.add_exception_handler(
         error, lambda request, exc, status=status: JSONResponse(status_code=status, content={"detail": str(exc)}))
 

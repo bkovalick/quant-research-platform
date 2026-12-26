@@ -1,6 +1,6 @@
 """Deployments and their rebalance records, saved as JSON files.
 
-A deployment record is its config file in strategy_configs/deployed/<name>.json with a
+A deployment record is its config, copied to data/live/deployed/<name>.json with a
 "deployment" block added, so it still loads anywhere an experiment config does. Each submitted
 rebalance is its own file in data/live/rebalances/, never overwritten.
 """
@@ -16,7 +16,7 @@ from typing import Optional
 from models.deployment import Deployment, RebalanceRecord, next_rebalance_date
 
 _ROOT = Path(__file__).resolve().parents[2]
-DEPLOYED_DIR = _ROOT / "strategy_configs" / "deployed"
+DEPLOYED_DIR = _ROOT / "data" / "live" / "deployed"
 REBALANCE_DIR = _ROOT / "data" / "live" / "rebalances"
 
 

@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 import application.trading.trading_service as service
+from infrastructure import alpaca_keys
 from trading_engine.simulated_broker import SimulatedBroker
 from trading_engine.trading_models import Order, OrderSide
 
@@ -59,8 +60,9 @@ def test_unknown_strategy_is_a_value_error():
         service.select_strategy({"strategies": [{"name": "a"}, {"name": "b"}]}, "missing")
 
 
-def test_alpaca_broker_needs_keys(monkeypatch):
+def test_alpaca_broker_needs_keys(monkeypatch, tmp_path):
     monkeypatch.delenv("ALPACA_API_KEY", raising=False)
+    monkeypatch.setattr(alpaca_keys, "KEYS_PATH", tmp_path / "keys.json")
     with pytest.raises(RuntimeError, match="ALPACA_API_KEY"):
         service.build_broker("alpaca")
 
