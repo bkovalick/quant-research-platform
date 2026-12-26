@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from application.trading_service import build_account_broker, build_broker
+from application.trading.trading_service import build_account_broker, build_broker
 from infrastructure.deployment_data_gateway import DeploymentDataGateway
 from infrastructure.trading_data_gateway import TradingDataGateway
 

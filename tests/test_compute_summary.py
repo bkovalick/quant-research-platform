@@ -85,7 +85,7 @@ def test_rolling_volatility_annualizes_by_periods_per_year_not_window():
 
 
 def _request(n: int = 30, **overrides):
-    from application.api_schemas import ComputeSummaryRequest
+    from application.api.schemas import ComputeSummaryRequest
 
     returns = _series(5, n=n)
     body = {
@@ -102,7 +102,7 @@ def _request(n: int = 30, **overrides):
 
 
 def test_endpoint_returns_json_safe_summary():
-    from application.controller import compute_summary
+    from application.api.experiments import compute_summary
 
     summary = compute_summary(_request())
 
@@ -111,7 +111,7 @@ def test_endpoint_returns_json_safe_summary():
 
 
 def test_endpoint_sends_nan_as_null():
-    from application.controller import compute_summary
+    from application.api.experiments import compute_summary
 
     summary = compute_summary(_request(n=2, turnover=[0.0, 0.0], trading_costs=None))
 

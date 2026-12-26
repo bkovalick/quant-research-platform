@@ -36,6 +36,10 @@ class TradingDataGateway:
         """Register a strategy. Deploying a pending one again keeps the row it already has."""
         self._db.execute("INSERT OR IGNORE INTO deployments (name) VALUES (?)", (name,))
 
+    def get_deployment_names(self) -> list[str]:
+        rows = self._db.execute("SELECT name FROM deployments").fetchall()
+        return [name for (name,) in rows]
+
     def starting_cash(self, deployment: str) -> float:
         row = self._db.execute("SELECT starting_cash FROM deployments WHERE name = ?", (deployment,)).fetchone()
         if row is None:

@@ -15,7 +15,7 @@ from openpyxl import load_workbook
 pytest.importorskip("httpx")   # fastapi's test client needs it
 from fastapi.testclient import TestClient
 
-import application.trading_service as service
+import application.trading.trading_service as service
 import trading_engine.trading_client as trading_client
 from application.controller import app
 from infrastructure.deployment_data_gateway import DeploymentDataGateway

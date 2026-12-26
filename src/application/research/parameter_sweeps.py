@@ -23,8 +23,8 @@ Build a class that's entire purpose is to build custom configuration files or on
 
 """
 
-from application.experiment_runner import ExperimentRunner
-from application.excel_report import ExcelGenerator
+from application.research.experiment_runner import ExperimentRunner
+from reporting.excel_report import ExcelGenerator
 
 import json
 from io import BytesIO

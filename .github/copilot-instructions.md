@@ -7,7 +7,8 @@ setup and the full walkthrough.
 
 ## Layout (`src/`)
 
-- `application/` — FastAPI controller, `ExperimentRunner`, result export (JSON/pickle, Excel report), parameter sweeps
+- `application/` — FastAPI app (`controller.py`) with routers in `api/`; `research/` (`ExperimentRunner`, result export, parameter sweeps); `trading/` (trading, deployment and portfolio services)
+- `reporting/` — Excel workbooks (backtest report, orders, positions)
 - `analytics/` — `PerformanceAnalyzer` (metrics) and diagnostics (IC, Fama-French factor regression)
 - `domain/` — the finance logic: `MarketState`, signals, strategies, optimizers (CVXPY), portfolio, machine learning
 - `infrastructure/` — data gateways (yfinance, SEC EDGAR, Fama-French), the market-data cache, DuckDB results
