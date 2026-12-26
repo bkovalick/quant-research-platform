@@ -49,7 +49,11 @@ No trades happen until the lookback window has filled, and performance metrics s
 src/
 ├── run_local.py           command-line runs
 ├── analytics/             PerformanceAnalyzer, diagnostics (IC, factor regression), attribution
-├── application/           FastAPI routes (controller.py) and the services behind them, ExperimentRunner, result files, Excel report, parameter sweeps
+├── reporting/             Excel workbooks (backtest report, orders, positions)
+├── application/           controller.py (the FastAPI app), errors, jobs, progress
+│   ├── api/               routers: experiments.py (backtests, Lab), trading.py (deployments, portfolio)
+│   ├── research/          ExperimentRunner, experiment service, result files, parameter sweeps
+│   └── trading/           trading, deployment and portfolio services
 ├── domain/
 │   ├── market_state.py    prices, returns, tradable assets and the backtest cursor
 │   ├── machine_learning/  FeatureBuilder, CrossSectionalModel (ridge, gradient boosting, random forest)
@@ -134,7 +138,7 @@ An experiment has a `market_store_config` shared by every strategy, and a list o
 
 ```python
 import json
-from application.experiment_runner import ExperimentRunner
+from application.research.experiment_runner import ExperimentRunner
 
 with open("strategy_configs/experiments/experiment_full_suite.json") as f:
     config = json.load(f)
@@ -142,7 +146,7 @@ with open("strategy_configs/experiments/experiment_full_suite.json") as f:
 experiment = ExperimentRunner(config).run_parallel()
 ```
 
-Per strategy that resolves to (see `_run_strategy` in `application/experiment_runner.py`):
+Per strategy that resolves to (see `_run_strategy` in `application/research/experiment_runner.py`):
 
 ```python
 problem   = RebalanceProblem.from_config(rebalance_config, market_state, store_config, state_config)

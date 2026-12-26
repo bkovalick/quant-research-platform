@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from application.trading_service import build_broker, rebalance, select_strategy
+from application.trading.trading_service import build_broker, rebalance, select_strategy
 from utils.logging_config import setup_logging
 
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "strategy_configs"

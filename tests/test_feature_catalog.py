@@ -36,5 +36,5 @@ def test_every_listed_feature_builds(feature):
 
 
 def test_ml_features_endpoint_serves_the_catalog():
-    from application.controller import ml_features
+    from application.api.experiments import ml_features
     assert ml_features() == {"groups": FEATURE_GROUPS, "default": ALL_FEATURES}

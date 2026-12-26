@@ -57,6 +57,15 @@ export interface Deployment {
 }
 
 /** The broker account, or one strategy's part of it: cash plus positions. */
+/** An order sent to the broker that hasn't finished: waiting for the open, or partly filled. */
+export interface PendingOrder {
+  symbol: string
+  side: "buy" | "sell"
+  quantity: number
+  filled_quantity: number
+  status: string
+}
+
 export interface Portfolio {
   cash: number
   equity: number                      // cash + sum of market values
@@ -64,6 +73,7 @@ export interface Portfolio {
   positions: Position[]
   as_of: string                       // ISO timestamp of the broker snapshot
   deployments: Deployment[]
+  pending_orders: PendingOrder[]      // only filled in for a chosen strategy
 }
 
 /** One strategy's cash and positions, or the whole account's when no strategy is given. */

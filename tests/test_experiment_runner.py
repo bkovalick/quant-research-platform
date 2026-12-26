@@ -9,7 +9,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from application.experiment_runner import ExperimentRunner
+from application.research.experiment_runner import ExperimentRunner
 from application.progress import ProgressTracker, RunCancelled, raise_if_cancelled
 from models.strategy_run import StrategyRun
 
@@ -34,7 +34,7 @@ def test_experiment_continues_after_strategy_failure(monkeypatch):
             run_id="working-run", strategy_name="working", result=None
         )
 
-    monkeypatch.setattr("application.experiment_runner._run_strategy", run_strategy)
+    monkeypatch.setattr("application.research.experiment_runner._run_strategy", run_strategy)
     progress_events = []
 
     experiment = runner.run(
@@ -55,7 +55,7 @@ def test_experiment_continues_after_strategy_failure(monkeypatch):
 def _stub_runner(monkeypatch, names):
     runner = ExperimentRunner({"strategies": [{"name": n} for n in names]})
     monkeypatch.setattr(runner, "_get_market_config", lambda: {})
-    monkeypatch.setattr("application.experiment_runner.get_market_store", lambda m_cfg: None)
+    monkeypatch.setattr("application.research.experiment_runner.get_market_store", lambda m_cfg: None)
     return runner
 
 
@@ -71,7 +71,7 @@ def test_stop_unwinds_sequential_run_and_skips_remaining_strategies(monkeypatch)
         report(phase="running", pct=11.0)
         raise AssertionError("the report after Stop should have raised")
 
-    monkeypatch.setattr("application.experiment_runner._run_strategy", run_strategy)
+    monkeypatch.setattr("application.research.experiment_runner._run_strategy", run_strategy)
     tracker = ProgressTracker(["first", "second"])
 
     with pytest.raises(RunCancelled):

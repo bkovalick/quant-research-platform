@@ -1,5 +1,6 @@
 import { useState } from "react"
 import type { CSSProperties } from "react"
+import Section from "./Section"
 import MetricTooltip from "./MetricTooltip"
 import { tableStyles } from "../utils/ui"
 import {
@@ -60,7 +61,7 @@ export default function AnalysisPanel({ runs, dateWindow }: Props) {
   }))
 
   return (
-    <div style={panel}>
+    <Section id="results.analysis" title="Analysis">
       <div style={tabStrip}>
         {TABS.map(t => (
           <button
@@ -84,7 +85,7 @@ export default function AnalysisPanel({ runs, dateWindow }: Props) {
         {tab === "drawdown"      && <DrawdownView runs={enrichedRuns} />}
         {tab === "trade_quality" && <TradeQualityView runs={enrichedRuns} />}
       </div>
-    </div>
+    </Section>
   )
 }
 
@@ -443,10 +444,6 @@ function formatDate(d: string): string {
 }
 
 /* ── Styles ── */
-const panel: CSSProperties = {
-  background: "var(--surface)", border: "1px solid var(--border-muted)",
-  borderRadius: "var(--radius)", overflow: "visible", marginTop: 16,
-}
 const tabStrip: CSSProperties = {
   display: "flex", borderBottom: "1px solid var(--border-muted)", background: "var(--bg)"
 }

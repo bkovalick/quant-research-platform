@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { CSSProperties } from "react"
+import Section from "./Section"
 import { button, friendlyError, tableStyles } from "../utils/ui"
 import { fetchPortfolio } from "../utils/runLive"
-import type { Deployment, Portfolio, Position, PreviewOutcome, RebalancePreview } from "../utils/runLive"
+import type { Deployment, PendingOrder, Portfolio, Position, PreviewOutcome, RebalancePreview } from "../utils/runLive"
 import { downloadOrdersExcel, downloadPositionsExcel, runDeploymentWithProgress, runRebalanceWithProgress, submitOrders } from "../utils/runLive"
 import type { RunProgress } from "../utils/runExperiment"
 
@@ -81,9 +82,10 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
     setError(null)
     try {
       const acks = await submitOrders(preview.jobId)
+      const name = preview.preview.strategy_name
       setPreview(null)
-      setNotice(`${acks.length} orders sent to the broker. Outside market hours they fill at the next open.`)
-      refresh()
+      setNotice(`${acks.length} orders sent to the broker for ${name}. Outside market hours they fill at the next open.`)
+      load(name)
     } catch (e: any) {
       setError(friendlyError(e?.response?.data?.detail ?? e?.message ?? "Submit failed"))
     } finally {
@@ -112,7 +114,7 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
                 <h1 style={liveTitle}>Live Page</h1>
                 <div style={headerControls}>
                     {portfolio && portfolio.deployments.length > 0 && (
-                      <select value={strategy} disabled={loading} onChange={e => load(e.target.value)}
+                      <select value={strategy} disabled={loading} onChange={e => { setNotice(null); load(e.target.value) }}
                         style={button("secondary", "sm")} aria-label="Portfolio to show">
                         <option value="">Whole account</option>
                         {portfolio.deployments.map(d => <option key={d.name} value={d.name}>{d.name}</option>)}
@@ -153,6 +155,7 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
             )}
             {preview && showOrders && <OrdersPreview preview={preview.preview} />}
             {portfolio && <AccountSummary portfolio={portfolio} title={strategy || "Whole account"} />}
+            {portfolio && portfolio.pending_orders.length > 0 && <PendingOrders orders={portfolio.pending_orders} />}
             {portfolio && <PositionSummary key={strategy} portfolio={portfolio} strategy={strategy} />}
         </div>
     </div>
@@ -202,10 +205,7 @@ function DeploymentsTable({ deployments, busy, onRebalance }: {
 }) {
   const { table, headerRow, leftHeader, rightHeader, leftCell } = tableStyles
   return (
-    <div style={{ ...outerContainer, marginBottom: 16 }}>
-      <div style={headerBar}>
-        <span style={headerLabel}>Deployments ({deployments.length})</span>
-      </div>
+    <Section id="live.deployments" title={`Deployments (${deployments.length})`}>
       <table style={table}>
         <thead>
           <tr style={headerRow}>
@@ -239,7 +239,7 @@ function DeploymentsTable({ deployments, busy, onRebalance }: {
           })}
         </tbody>
       </table>
-    </div>
+    </Section>
   )
 }
 
@@ -272,10 +272,7 @@ function AccountSummary({ portfolio, title }: { portfolio: Portfolio; title: str
     { label: "Unrealized gain", value: signedDollars(totalGain), tone: totalGain },
   ]
   return (
-    <div style={outerContainer}>
-      <div style={headerBar}>
-        <span style={headerLabel}>{title}</span>
-      </div>
+    <Section id="live.summary" title={title}>
       <div style={innerContainer}>
         <div style={summaryRow}>
           {cards.map(c => (
@@ -287,7 +284,40 @@ function AccountSummary({ portfolio, title }: { portfolio: Portfolio; title: str
           ))}
         </div>
       </div>
-    </div>
+    </Section>
+  )
+}
+
+/** Orders sent to the broker that haven't finished, such as those waiting for the next open. */
+function PendingOrders({ orders }: { orders: PendingOrder[] }) {
+  const { table, headerRow, leftHeader, rightHeader, row, leftCell, rightCell } = tableStyles
+  return (
+    <Section id="live.pending" title={`Pending orders (${orders.length})`}>
+      <div style={{ maxHeight: 360, overflowY: "auto" }}>
+        <table style={table}>
+          <thead>
+            <tr style={headerRow}>
+              <th style={leftHeader}>Side</th>
+              <th style={leftHeader}>Symbol</th>
+              <th style={rightHeader}>Quantity</th>
+              <th style={rightHeader}>Filled</th>
+              <th style={leftHeader}>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {orders.map((o, i) => (
+              <tr key={i} style={row}>
+                <td style={{ ...leftCell, color: o.side === "buy" ? "var(--success)" : "var(--danger)" }}>{o.side.toUpperCase()}</td>
+                <td style={leftCell}>{o.symbol}</td>
+                <td style={rightCell}>{o.quantity.toFixed(4)}</td>
+                <td style={rightCell}>{o.filled_quantity.toFixed(4)}</td>
+                <td style={leftCell}>{o.status.replaceAll("_", " ")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Section>
   )
 }
 
@@ -331,9 +361,7 @@ function PositionSummary({ portfolio, strategy }: { portfolio: Portfolio; strate
   ]
 
   return (
-    <div style={outerContainer}>
-      <div style={headerBar}>
-        <span style={headerLabel}>Positions ({sorted.length})</span>
+    <Section id="live.positions" title={`Positions (${sorted.length})`} actions={
         <span style={pager}>
           <button style={button("subtle", "sm")} disabled={downloading || sorted.length === 0}
             onClick={() => { setDownloading(true); downloadPositionsExcel(strategy).catch(() => alert("Download failed")).finally(() => setDownloading(false)) }}>
@@ -347,7 +375,7 @@ function PositionSummary({ portfolio, strategy }: { portfolio: Portfolio; strate
           </span>
         )}
         </span>
-      </div>
+    }>
       <div style={{ ...innerContainer, overflowX: "auto" }}>
         <table style={table}>
           <thead>
@@ -380,7 +408,7 @@ function PositionSummary({ portfolio, strategy }: { portfolio: Portfolio; strate
           </tbody>
         </table>
       </div>
-    </div>
+    </Section>
   )
 }
 
@@ -453,8 +481,5 @@ const dotStyle: CSSProperties = {
   width: 12, height: 12, borderRadius: "50%", background: "var(--border)",
   color: "var(--text-muted)", fontSize: 9, fontWeight: 700, marginLeft: 3, verticalAlign: "middle"
 }
-const outerContainer: CSSProperties = { background: "var(--surface)", borderRadius: "var(--radius)", border: "1px solid var(--border-muted)", overflow: "hidden" }
 const innerContainer: CSSProperties = { padding: "0" }
-const headerBar: CSSProperties = { background: "var(--bg)", borderBottom: "1px solid var(--border-muted)", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between" }
-const headerLabel: CSSProperties = { fontSize: 12, fontWeight: 600, color: "var(--text)", letterSpacing: "0.3px" }
 const { rightCell } = tableStyles

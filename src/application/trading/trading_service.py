@@ -18,7 +18,7 @@ from typing import Callable, Literal, Optional
 
 import pandas as pd
 
-from application.experiment_runner import build_strategy_components
+from application.research.experiment_runner import build_strategy_components
 from models.market_config import MarketStoreConfig
 from trading_engine.trading_broker import TradingBroker
 from trading_engine.trading_orchestrator import TradingOrchestrator

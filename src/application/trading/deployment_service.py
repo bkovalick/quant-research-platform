@@ -5,7 +5,7 @@ from datetime import datetime
 
 from application.errors import BrokerStopped, Conflict, NotFound
 from application.jobs import JOBS, Job, strategy_names
-from application.trading_service import Reason, build_broker, build_account_broker, check_preview, rebalance, submit_orders
+from application.trading.trading_service import Reason, build_broker, build_account_broker, check_preview, rebalance, submit_orders
 from infrastructure.deployment_data_gateway import DeploymentDataGateway
 from infrastructure.trading_data_gateway import TradingDataGateway
 
@@ -17,6 +17,13 @@ STARTING_CASH = 100_000   # near the top of the file
 
 def deploy(config: dict) -> str:
     """Save a new deployment and start its first preview; returns the job's id."""
+    # Checked before the cash so a repeat deploy gets this answer. create() enforces the same rule;
+    # a pending deployment (orders never submitted) may be deployed again.
+    name = (config.get("strategies") or [{}])[0].get("name")
+    existing = DeploymentDataGateway().get(name) if name else None
+    if existing is not None and existing.status != "pending":
+        raise Conflict(f"{name} is already deployed ({existing.status} since {existing.inception_date})")
+
     cash = build_account_broker().get_portfolio().cash
     if cash < STARTING_CASH:
         raise Conflict(f"The account has ${cash:,.0f} in cash; a new strategy needs ${STARTING_CASH:,.0f}")

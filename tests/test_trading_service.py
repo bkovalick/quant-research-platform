@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-import application.trading_service as service
+import application.trading.trading_service as service
 from trading_engine.simulated_broker import SimulatedBroker
 from trading_engine.trading_models import Order, OrderSide
 

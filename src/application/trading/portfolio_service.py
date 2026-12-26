@@ -1,8 +1,9 @@
 from datetime import datetime
 from typing import Optional
 
-from application.trading_service import build_account_broker, build_broker
+from application.trading.trading_service import build_account_broker, build_broker
 from infrastructure.deployment_data_gateway import DeploymentDataGateway
+from infrastructure.trading_data_gateway import TradingDataGateway
 
 def portfolio(deployment: Optional[str] = None) -> dict:
     """One strategy's cash, equity and positions, or the whole Alpaca account's when no name is given.
@@ -48,4 +49,5 @@ def portfolio(deployment: Optional[str] = None) -> dict:
             row["target_weight"] = row["drift"] = None
     return {"cash": account.cash, "equity": equity, "last_equity": account.last_equity, "as_of": datetime.now().isoformat(timespec="seconds"),
             "deployments": [d.to_dict() for d in active],
-            "positions": sorted(positions, key=lambda r: -(r["market_value"] or 0.0))}
+            "positions": sorted(positions, key=lambda r: -(r["market_value"] or 0.0)),
+            "pending_orders": TradingDataGateway().pending_orders(deployment) if deployment else []}

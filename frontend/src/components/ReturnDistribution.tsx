@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react"
 import type { CSSProperties } from "react"
+import Section from "./Section"
 import {
   ResponsiveContainer, ScatterChart, Scatter, ComposedChart, Bar, Line, Cell,
   XAxis, YAxis, CartesianGrid, ReferenceLine, Tooltip,
@@ -63,18 +64,14 @@ export default function ReturnDistribution({ run, color }: Props) {
   const returnByDate = new Map(returns.map(p => [p.date, p.value]))
 
   return (
-    <section style={container}>
-      <div style={headerBar}>
-        <span style={headerLabel}>Return Distribution</span>
-        <span style={headerStrategy}>{formatStrategyName(run.strategy_name)}</span>
-      </div>
+    <Section id="results.distribution" title="Return Distribution" actions={<span style={headerStrategy}>{formatStrategyName(run.strategy_name)}</span>}>
       <div style={body}>
         <QQCard points={qq} color={color ?? COLOR.fallbackSeries} returnByDate={returnByDate}
                 skew={summary.skewness} kurtosis={summary.kurtosis} />
         <HistogramCard bins={bins} values={monthly} />
         <RiskCutoffCard returns={returns} color={color ?? COLOR.fallbackSeries} />
       </div>
-    </section>
+    </Section>
   )
 }
 
@@ -459,14 +456,6 @@ function LegendKey({ swatch, label }: { swatch: React.ReactNode; label: string }
 
 /* ---------------- styles ---------------- */
 
-const container: CSSProperties = {
-  background: COLOR.surface, borderRadius: "var(--radius)", border: "1px solid var(--border-muted)", overflow: "hidden", marginTop: 16,
-}
-const headerBar: CSSProperties = {
-  background: "var(--bg)", borderBottom: "1px solid var(--border-muted)", padding: "10px 16px",
-  display: "flex", alignItems: "center", justifyContent: "space-between",
-}
-const headerLabel: CSSProperties = { fontSize: 12, fontWeight: 600, color: COLOR.inkPrimary, letterSpacing: "0.3px" }
 const headerStrategy: CSSProperties = { fontSize: 11, color: COLOR.inkSecondary }
 const body: CSSProperties = {
   display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(440px, 1fr))", gap: 12, padding: "14px 16px",

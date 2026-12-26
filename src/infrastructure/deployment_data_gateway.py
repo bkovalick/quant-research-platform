@@ -26,11 +26,7 @@ class DeploymentDataGateway:
         self.rebalance_dir = Path(rebalance_dir)
 
     def create(self, config: dict, account: str = "alpaca-paper") -> Deployment:
-        """Save a new deployment (status pending) with its frozen config.
-
-        Refuses a name that is already active or paused; a pending one (a deploy whose orders
-        were never submitted) is replaced. A plain config file with no deployment block is upgraded.
-        """
+        """Save a new deployment (status pending) with its frozen config."""
         strategies = config.get("strategies") or []
         if len(strategies) != 1:
             raise ValueError("A deployment holds exactly one strategy")
@@ -65,11 +61,7 @@ class DeploymentDataGateway:
 
     def record_submission(self, name: str, result: dict, acks: list[dict],
                           error: Optional[str] = None) -> RebalanceRecord:
-        """Save a submitted rebalance and move the deployment's dates on.
-
-        `result` is RebalanceResult.to_dict() plus "submitted_at". Record a partial submit too
-        (pass the error): some orders reached the broker, so the history must show them.
-        """
+        """Save a submitted rebalance and update the deployment's dates."""
         deployment = self.get(name)
         if deployment is None:
             raise ValueError(f"No deployment named {name}")

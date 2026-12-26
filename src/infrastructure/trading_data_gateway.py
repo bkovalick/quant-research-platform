@@ -36,6 +36,10 @@ class TradingDataGateway:
         """Register a strategy. Deploying a pending one again keeps the row it already has."""
         self._db.execute("INSERT OR IGNORE INTO deployments (name) VALUES (?)", (name,))
 
+    def get_deployment_names(self) -> list[str]:
+        rows = self._db.execute("SELECT name FROM deployments").fetchall()
+        return [name for (name,) in rows]
+
     def starting_cash(self, deployment: str) -> float:
         row = self._db.execute("SELECT starting_cash FROM deployments WHERE name = ?", (deployment,)).fetchone()
         if row is None:
@@ -56,6 +60,14 @@ class TradingDataGateway:
         rows = self._db.execute(f"SELECT id FROM orders WHERE deployment = ? AND status NOT IN ({marks})",
                                 (deployment, *FINAL_STATUSES))
         return [order_id for (order_id,) in rows]
+
+    def pending_orders(self, deployment: str) -> list[dict]:
+        """The deployment's orders that can still fill."""
+        marks = ", ".join("?" * len(FINAL_STATUSES))
+        rows = self._db.execute(
+            f"SELECT symbol, side, quantity, filled_quantity, status FROM orders "
+            f"WHERE deployment = ? AND status NOT IN ({marks}) ORDER BY symbol", (deployment, *FINAL_STATUSES))
+        return [dict(zip(("symbol", "side", "quantity", "filled_quantity", "status"), row)) for row in rows]
 
     def fills(self, deployment: str) -> list[tuple[str, float, float]]:
         """(symbol, quantity, price) of everything the deployment traded, oldest first. Sells are negative."""

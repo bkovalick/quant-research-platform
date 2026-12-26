@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react"
 import type { CSSProperties } from "react"
+import Section from "./Section"
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, ReferenceLine, Tooltip,
 } from "recharts"
@@ -56,17 +57,13 @@ export default function CalendarReturns({ run, color, benchmarkColor }: {
   const name = formatStrategyName(run.strategy_name)
 
   return (
-    <section style={container}>
-      <div style={headerBar}>
-        <span style={headerLabel}>Calendar Returns</span>
-        <span style={headerStrategy}>{name}</span>
-      </div>
+    <Section id="results.calendar" title="Calendar Returns" actions={<span style={headerStrategy}>{name}</span>}>
       <div style={body}>
         <MonthlyHeatmap monthly={monthly} yearly={yearly} benchMonthly={benchMonthly} partial={partial} />
         <YearlyBars yearly={yearly} benchYearly={benchYearly} partial={partial}
                     colors={{ strategy: color ?? COLOR.strategy, benchmark: benchmarkColor ?? COLOR.benchmark }} />
       </div>
-    </section>
+    </Section>
   )
 }
 
@@ -311,14 +308,6 @@ function mixOklab(from: string, to: string, t: number): string {
 
 /* ---------------- styles ---------------- */
 
-const container: CSSProperties = {
-  background: "var(--surface)", borderRadius: "var(--radius)", border: "1px solid var(--border-muted)", overflow: "hidden", marginTop: 16,
-}
-const headerBar: CSSProperties = {
-  background: "var(--bg)", borderBottom: "1px solid var(--border-muted)", padding: "10px 16px",
-  display: "flex", alignItems: "center", justifyContent: "space-between",
-}
-const headerLabel: CSSProperties = { fontSize: 12, fontWeight: 600, color: COLOR.inkPrimary, letterSpacing: "0.3px" }
 const headerStrategy: CSSProperties = { fontSize: 11, color: COLOR.inkSecondary }
 const body: CSSProperties = {
   display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(440px, 1fr))", gap: 12, padding: "14px 16px",

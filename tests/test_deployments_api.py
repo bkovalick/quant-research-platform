@@ -15,7 +15,7 @@ from openpyxl import load_workbook
 pytest.importorskip("httpx")   # fastapi's test client needs it
 from fastapi.testclient import TestClient
 
-import application.trading_service as service
+import application.trading.trading_service as service
 import trading_engine.trading_client as trading_client
 from application.controller import app
 from infrastructure.deployment_data_gateway import DeploymentDataGateway
@@ -150,6 +150,22 @@ def test_portfolio_of_the_account_and_of_one_strategy(web, alpaca):
     rows = {p["symbol"]: p for p in two["positions"]}
     assert rows.keys() == {"AAPL", "XOM"} and rows["AAPL"]["quantity"] == 160
     assert rows["AAPL"]["weight"] == pytest.approx(0.4) and rows["AAPL"]["drift"] == pytest.approx(0, abs=1e-6)
+
+
+def test_pending_orders_are_listed_until_they_fill(web, alpaca):
+    def pending(name):
+        return web.get("/portfolio", params={"deployment": name}).json()["pending_orders"]
+
+    for name in ("one", "two"):
+        job, _ = _deploy(web, name)
+        assert _submit(web, job).status_code == 200
+    assert pending("one") == [
+        {"symbol": "AAPL", "side": "buy", "quantity": 200, "filled_quantity": 0, "status": "accepted"},
+        {"symbol": "MSFT", "side": "buy", "quantity": 100, "filled_quantity": 0, "status": "accepted"}]
+    assert [o["symbol"] for o in pending("two")] == ["AAPL", "XOM"]
+    assert web.get("/portfolio").json()["pending_orders"] == []
+    alpaca.fill()
+    assert pending("one") == []
 
 
 @pytest.mark.parametrize("url", ["/portfolio", "/portfolio.xlsx"])
