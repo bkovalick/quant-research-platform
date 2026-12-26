@@ -28,7 +28,7 @@ export default function ConnectAlpaca({ onConnected }: { onConnected: () => void
     <form style={card} onSubmit={submit}>
       <h2 style={title}>Connect your Alpaca paper account</h2>
       <ol style={steps}>
-        <li>Open a paper account at <a style={link} href="https://app.alpaca.markets" target="_blank" rel="noreferrer">app.alpaca.markets</a>. Each strategy uses $100,000 of its balance.</li>
+        <li>Open a paper account at <a style={link} href="https://app.alpaca.markets" target="_blank" rel="noreferrer">app.alpaca.markets</a> and set its balance to $1,000,000, the maximum. Each strategy starts with $100,000 of it, and the balance can't be changed later.</li>
         <li>Generate its API keys and copy both. Alpaca shows the secret only once.</li>
         <li>Paste them here. They are checked with Alpaca and saved only on the computer running this app.</li>
       </ol>

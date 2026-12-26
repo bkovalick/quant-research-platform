@@ -162,7 +162,7 @@ run = BacktestingEngine(portfolio, strategy, market_state, signal_factory, tax_l
 
 **From the UI:** open the Live page. The first time, it asks for your Alpaca paper key and secret, checks them, and saves them on this computer. Then run a backtest, press Deploy on the Results page, look over the orders and submit them.
 
-- Each strategy starts with $100,000 of the account, so the paper account needs that much for each one.
+- Each strategy starts with $100,000 of the account, so open the paper account with $1,000,000 (the maximum), which is room for ten. Its balance can't be changed later.
 - Keys, deployments, orders and rebalance history all live in `data/live/`, which Git ignores. Back that folder up: it is the only record of which strategy owns which shares.
 - `ALPACA_API_KEY` and `ALPACA_API_SECRET` are used instead of the saved keys when both are set.
 - New keys for the **same** account: delete `data/live/alpaca_keys.json` and reload the Live page. For a **different** account, move the whole `data/live/` folder away first, because its orders belong to the old account.
