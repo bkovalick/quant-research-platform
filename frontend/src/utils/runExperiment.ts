@@ -1,6 +1,6 @@
 import axios from "axios"
+import { API } from "./api"
 
-const API = "http://localhost:8000"
 const POLL_MS = 500
 
 export type StrategyPhase = "queued" | "loading_data" | "running" | "analyzing" | "done" | "failed" | "cancelled"
