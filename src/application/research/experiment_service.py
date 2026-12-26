@@ -24,7 +24,7 @@ from models.strategy_run import StrategyRun
 logger = logging.getLogger(__name__)
 
 DEFAULT_RESULTS_DB = "research.duckdb"
-RESULTS_DIR = Path(__file__).resolve().parents[2] / "backtest_results"
+RESULTS_DIR = Path(__file__).resolve().parents[3] / "backtest_results"
 MAX_PARALLEL_WORKERS = 2
 
 
