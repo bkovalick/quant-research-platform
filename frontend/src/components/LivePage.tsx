@@ -82,9 +82,10 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
     setError(null)
     try {
       const acks = await submitOrders(preview.jobId)
+      const name = preview.preview.strategy_name
       setPreview(null)
-      setNotice(`${acks.length} orders sent to the broker. Outside market hours they fill at the next open.`)
-      refresh()
+      setNotice(`${acks.length} orders sent to the broker for ${name}. Outside market hours they fill at the next open.`)
+      load(name)
     } catch (e: any) {
       setError(friendlyError(e?.response?.data?.detail ?? e?.message ?? "Submit failed"))
     } finally {
@@ -113,7 +114,7 @@ export default function LivePage({ deployRequest, onDeployHandled }: { deployReq
                 <h1 style={liveTitle}>Live Page</h1>
                 <div style={headerControls}>
                     {portfolio && portfolio.deployments.length > 0 && (
-                      <select value={strategy} disabled={loading} onChange={e => load(e.target.value)}
+                      <select value={strategy} disabled={loading} onChange={e => { setNotice(null); load(e.target.value) }}
                         style={button("secondary", "sm")} aria-label="Portfolio to show">
                         <option value="">Whole account</option>
                         {portfolio.deployments.map(d => <option key={d.name} value={d.name}>{d.name}</option>)}
