@@ -1,16 +1,4 @@
 {
-  "deployment": {
-    "name": "07_fundamentals_q_tax",
-    "account": "alpaca-paper",
-    "status": "active",
-    "schedule": "quarterly",
-    "created_at": "2026-12-25T23:19:59",
-    "inception_date": "2026-12-25",
-    "last_rebalance": "2026-12-25",
-    "next_rebalance": "2027-01-04",
-    "config_hash": "41ba93478a89",
-    "git_commit": "c539f83"
-  },
   "market_store_config": {
     "use_sp500_constituents": false,
     "tickers": [

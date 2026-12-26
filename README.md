@@ -76,7 +76,7 @@ src/
 Strategy configs live outside `src/`, in `strategy_configs/`:
 
 - `experiments/`: experiment files for research runs. The UI's Load dropdown lists them (Vite copies them into `frontend/public/`).
-- `deployed/`: one file per strategy being traded, read by `src/run_trading.py`.
+- `deployed/`: configs of the strategies chosen for trading, read by `src/run_trading.py`. What is actually deployed is kept in `data/live/deployed/`.
 
 ### Data
 
@@ -158,7 +158,16 @@ run = BacktestingEngine(portfolio, strategy, market_state, signal_factory, tax_l
 
 ## Live and paper trading
 
-`trading_engine/` submits orders to an [Alpaca](https://alpaca.markets/) account and reads its holdings. It is standalone: backtests and the UI never place orders, and nothing yet turns a strategy's target weights into orders.
+`trading_engine/` submits orders to an [Alpaca](https://alpaca.markets/) account and reads its holdings.
+
+**From the UI:** open the Live page. The first time, it asks for your Alpaca paper key and secret, checks them, and saves them on this computer. Then run a backtest, press Deploy on the Results page, look over the orders and submit them.
+
+- Each strategy starts with $100,000 of the account, so the paper account needs that much for each one.
+- Keys, deployments, orders and rebalance history all live in `data/live/`, which Git ignores. Back that folder up: it is the only record of which strategy owns which shares.
+- `ALPACA_API_KEY` and `ALPACA_API_SECRET` are used instead of the saved keys when both are set.
+- New keys for the **same** account: delete `data/live/alpaca_keys.json` and reload the Live page. For a **different** account, move the whole `data/live/` folder away first, because its orders belong to the old account.
+
+**From Python**, the pieces underneath are:
 
 | Type | Meaning |
 |---|---|
@@ -208,7 +217,7 @@ A collapsible nav rail on the left switches between:
 - **Lab:** a drawer with two tabs. Experiment loads or merges strategy JSON files, sets dates, data sources, benchmark, costs and the risk-free rate, and runs the experiment with live progress. Strategy Lab edits each strategy, with controls built from `GET /catalog`, so new signals and strategies appear without frontend changes.
 - **Results:** strategy table, wealth chart with benchmark and date-range slider, calendar returns, return distribution, risk/tail/drawdown/trade-quality tabs, and statistical evidence (performance, factor regression, rolling alpha and IC).
 - **Attribution:** factor contributions and rolling loadings, empty until attribution is implemented.
-- **Live:** a placeholder for paper trading.
+- **Live:** connect an Alpaca paper account, then deploy, rebalance and follow strategies.
 
 Runs started from the UI stay in the browser session unless **Save results to database** is on, which writes them to DuckDB.
 

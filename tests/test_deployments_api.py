@@ -13,11 +13,13 @@ import pytest
 from openpyxl import load_workbook
 
 pytest.importorskip("httpx")   # fastapi's test client needs it
+from alpaca.common.exceptions import APIError
 from fastapi.testclient import TestClient
 
 import application.trading.trading_service as service
 import trading_engine.trading_client as trading_client
 from application.controller import app
+from infrastructure import alpaca_keys
 from infrastructure.deployment_data_gateway import DeploymentDataGateway
 from infrastructure.trading_data_gateway import TradingDataGateway
 from test_strategy_broker import PRICES, FakeAlpacaApi
@@ -44,6 +46,7 @@ def alpaca(monkeypatch, tmp_path):
     api = FakeAlpacaApi()
     monkeypatch.setenv("ALPACA_API_KEY", "key")
     monkeypatch.setenv("ALPACA_API_SECRET", "secret")
+    monkeypatch.setattr(alpaca_keys, "KEYS_PATH", tmp_path / "alpaca_keys.json")
     monkeypatch.setattr(trading_client, "TradingClient", lambda *_, **__: api)
     monkeypatch.setattr(TradingDataGateway.__init__, "__defaults__", (tmp_path / "trading.db",))
     monkeypatch.setattr(DeploymentDataGateway.__init__, "__defaults__", (tmp_path / "deployed", tmp_path / "rebalances"))
@@ -176,6 +179,27 @@ def test_portfolio_problems_are_explained(web, monkeypatch, url):
     monkeypatch.delenv("ALPACA_API_KEY")
     no_keys = web.get(url)
     assert no_keys.status_code == 503 and "ALPACA_API_KEY" in no_keys.text
+
+
+def test_a_new_user_connects_their_account_once(web, alpaca, monkeypatch):
+    monkeypatch.delenv("ALPACA_API_KEY")
+    monkeypatch.delenv("ALPACA_API_SECRET")
+    config = {"market_store_config": {}, "strategies": [{"name": "one"}]}
+    assert web.get("/portfolio").status_code == web.post("/deployments", json=config).status_code == 503
+
+    def client(key, secret, **_):
+        if (key, secret) != ("good", "keys"):
+            alpaca_says_no = SimpleNamespace(get_account=lambda: (_ for _ in ()).throw(APIError("unauthorized")))
+            return alpaca_says_no
+        return alpaca
+    monkeypatch.setattr(trading_client, "TradingClient", client)
+    assert web.post("/alpaca-keys", json={"key": "good", "secret": "wrong"}).status_code == 400
+    assert not alpaca_keys.KEYS_PATH.exists()                   # refused keys aren't saved
+
+    connected = web.post("/alpaca-keys", json={"key": " good ", "secret": "keys\n"})
+    assert connected.status_code == 200 and "keys" not in connected.text
+    assert web.get("/portfolio").json()["deployments"] == []
+    assert web.post("/alpaca-keys", json={"key": "good", "secret": "keys"}).status_code == 409
 
 
 def test_excel_downloads(web, alpaca):

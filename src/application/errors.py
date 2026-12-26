@@ -13,5 +13,9 @@ class Conflict(Exception):
     """The request is fine, but can't be done right now."""
 
 
+class NotConnected(RuntimeError):
+    """No Alpaca account is connected yet. The Live page shows its connect form for this one."""
+
+
 class BrokerStopped(Exception):
     """The broker failed partway through a list of orders."""
