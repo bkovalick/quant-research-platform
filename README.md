@@ -25,6 +25,16 @@ cd frontend && npm run dev
 - Restart uvicorn after changing backend code. `--reload` does that automatically, but saving a file then kills any backtest in progress.
 - The frontend fetches the signal and strategy catalog once on page load, so refresh the page after restarting the backend.
 
+**As one server**, for everyday use or an always-on computer: build the pages once, then start only the backend and open http://localhost:8000.
+
+```bash
+cd frontend && npm run build
+cd ../src && uvicorn application.controller:app
+```
+
+- After pulling new code, build again and restart the server.
+- The app has no login. Leave it on its default address, which only this computer can reach, and don't open its port on your router: anyone who can open it can trade the connected account. To reach it from your own phone, use a private network such as [Tailscale](https://tailscale.com/) (`tailscale serve 8000`).
+
 **From the command line:** pick a run in the `__main__` block of `src/run_local.py`, then from the repo root:
 
 ```bash

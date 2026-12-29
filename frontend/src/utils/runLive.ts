@@ -1,7 +1,7 @@
 import axios from "axios"
+import { API } from "./api"
 import type { RunProgress } from "./runExperiment"
 
-const API = "http://localhost:8000"
 const POLL_MS = 500
 
 export const runLive = async (endpoint: string, callback: (data: any) => void) => {

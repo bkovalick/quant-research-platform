@@ -1,6 +1,7 @@
 import { useState } from "react"
 import type { CSSProperties } from "react"
 import axios from "axios"
+import { API } from "../utils/api"
 import { button as btn } from "../utils/ui"
 
 interface Props {
@@ -30,7 +31,7 @@ export default function DownloadReport({ experiment, pinnedRuns = [] }: Props) {
         ? { ...experiment, strategy_runs: [...(experiment.strategy_runs ?? []), ...extraPinned] }
         : experiment
 
-      const res = await axios.post("http://localhost:8000/download", payload, {
+      const res = await axios.post(`${API}/download`, payload, {
         responseType: "blob",
         onDownloadProgress: (e) => {
           if (e.total) setProgress(Math.round((e.loaded / e.total) * 100))
