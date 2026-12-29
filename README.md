@@ -79,6 +79,7 @@ src/
 ├── services/              strategy, optimizer and signal factories, UI catalog
 ├── simulation/            BacktestingEngine
 ├── run_trading.py         trade a deployed strategy in a simulated or Alpaca paper account
+├── run_rebalances.py      rebalance the deployed strategies that are due (for a scheduler)
 ├── trading_engine/        orchestrator (target weights to orders), simulated and Alpaca brokers
 └── utils/                 lookback windows, rebalance steps, logging
 ```
@@ -176,6 +177,19 @@ run = BacktestingEngine(portfolio, strategy, market_state, signal_factory, tax_l
 - Keys, deployments, orders and rebalance history all live in `data/live/`, which Git ignores. Back that folder up: it is the only record of which strategy owns which shares.
 - `ALPACA_API_KEY` and `ALPACA_API_SECRET` are used instead of the saved keys when both are set.
 - New keys for the **same** account: delete `data/live/alpaca_keys.json` and reload the Live page. For a **different** account, move the whole `data/live/` folder away first, because its orders belong to the old account.
+
+**On a schedule:** `python src/run_rebalances.py` rebalances every strategy that is due and skips the rest. It only logs the orders unless you add `--send`. To run it every weekday at 8:00 with Windows Task Scheduler:
+
+```bash
+powershell -ExecutionPolicy Bypass -File scripts/schedule_rebalances.ps1          # log the orders only
+powershell -ExecutionPolicy Bypass -File scripts/schedule_rebalances.ps1 -Send    # send them
+```
+
+- Pass `-At 07:00` for another time. It is this computer's local time and should be before the 9:30 New York open.
+- Connect Alpaca through the Live page first: a scheduled task doesn't see keys set in a terminal.
+- You must be signed in to Windows (locked is fine). If the computer was off, it runs when it's next on.
+- Results are in `logs/<date>.log`. If Alpaca stops partway through the orders, it is not retried: check that strategy's open orders yourself.
+- Don't submit from the Live page while it is running.
 
 **From Python**, the pieces underneath are:
 

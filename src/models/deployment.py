@@ -46,6 +46,9 @@ class Deployment:
     config_hash: Optional[str] = None
     git_commit: Optional[str] = None
 
+    def is_due(self, today: date) -> bool:
+        return self.status == "active" and self.next_rebalance is not None and self.next_rebalance <= today
+
     def to_dict(self) -> dict:
         """The deployment block of the record file (the config is stored beside it)."""
         d = asdict(self)

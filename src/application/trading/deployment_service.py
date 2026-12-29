@@ -8,6 +8,7 @@ from application.jobs import JOBS, Job, strategy_names
 from application.trading.trading_service import Reason, build_broker, build_account_broker, check_preview, rebalance, submit_orders
 from infrastructure.deployment_data_gateway import DeploymentDataGateway
 from infrastructure.trading_data_gateway import TradingDataGateway
+from models.deployment import Deployment
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,17 @@ def rebalance_now(name: str) -> str:
     if deployment.status != "active":
         raise Conflict(f"{name} is {deployment.status}: deploy and submit it first")
     return _start_preview(deployment.config, "manual")
+
+
+def rebalance_on_schedule(deployment: Deployment, send: bool = False) -> dict:
+    """Compute a due strategy's orders and, if `send`, submit them. For run_rebalances.py: it waits
+    for the result, since a background job would stop when the script ends."""
+    broker = build_broker("alpaca", deployment_name=deployment.name)
+    broker.check_can_send()   # stops if its last orders haven't finished
+    result = rebalance(deployment.config, broker, reason="scheduled").to_dict()
+    if send:
+        _send(deployment.name, result, broker)
+    return result
 
 
 def _start_preview(config: dict, reason: Reason) -> str:
